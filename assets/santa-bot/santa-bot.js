@@ -50,25 +50,25 @@
   ];
 
   const ROAM_GREETINGS = [
-    "Ho Ho Ho! Tap me to chat with Santa AI! 🎅✨",
-    "Looking for a floral candle or gift box? Ask me! 🕯️",
-    "Hand-poured in Kattangudi since 1999! 🎄",
-    "Need wedding or Christmas return gifts? I can help! 🎁"
+    "Ho Ho Ho! Tap me to chat with Santa AI! ",
+    "Looking for a floral candle or gift box? Ask me! ",
+    "Hand-poured in Kattangudi since 1999! ",
+    "Need wedding or Christmas return gifts? I can help! "
   ];
 
   const WAYPOINT_POSES = [
-    { pose: POSES.hi, anim: "is-waving", emote: "👋" },
-    { pose: POSES.cheer, anim: "is-jumping", emote: "🥳" },
-    { pose: POSES.winkGift, anim: "is-bouncing", emote: "🎁" },
-    { pose: POSES.dance, anim: "is-dancing", emote: "🎶" }
+    { pose: POSES.hi, anim: "is-waving", emote: "" },
+    { pose: POSES.cheer, anim: "is-jumping", emote: "" },
+    { pose: POSES.winkGift, anim: "is-bouncing", emote: "" },
+    { pose: POSES.dance, anim: "is-dancing", emote: "" }
   ];
 
   const QUICK_CHIPS = [
-    { label: "🕯️ Popular Candles", query: "Show me popular candles" },
-    { label: "🎁 Gift Ideas", query: "Suggest Christmas and return gift candles" },
-    { label: "💍 Bulk / Wedding", query: "Tell me about custom wedding and bulk orders" },
-    { label: "📍 Location & Contact", query: "Where are you located and how to contact?" },
-    { label: "🏃 Make Santa Run!", query: "run" },
+    { label: " Popular Candles", query: "Show me popular candles" },
+    { label: " Gift Ideas", query: "Suggest Christmas and return gift candles" },
+    { label: " Bulk / Wedding", query: "Tell me about custom wedding and bulk orders" },
+    { label: " Location & Contact", query: "Where are you located and how to contact?" },
+    { label: " Make Santa Run!", query: "run" },
     { label: "⏸ Stop Santa", query: "stop" }
   ];
 
@@ -96,11 +96,11 @@
   root.id = "christmas-santa-widget";
   root.innerHTML = `
     <div id="christmas-santa-message" role="status" aria-live="polite">
-      <span class="santa-msg-text">Ho Ho Ho! Tap me to chat with Santa AI! ✨</span>
-      <button type="button" class="santa-bubble-cta" data-open-santa-ai>Ask Santa AI 💬</button>
+      <span class="santa-msg-text">Ho Ho Ho! Tap me to chat with Santa AI! </span>
+      <button type="button" class="santa-bubble-cta" data-open-santa-ai>Ask Santa AI </button>
     </div>
     <button id="christmas-santa-trigger" type="button" aria-label="Open Santa AI Assistant">
-      <span id="christmas-santa-emotion" aria-hidden="true">👋</span>
+      <span id="christmas-santa-emotion" aria-hidden="true"></span>
       <img src="${POSES.walk}" alt="Animated Santa AI Bot walking and running" />
     </button>`;
   document.body.appendChild(root);
@@ -111,6 +111,7 @@
   aiPanel.setAttribute("role", "dialog");
   aiPanel.setAttribute("aria-label", "Santa AI Assistant");
   aiPanel.setAttribute("aria-hidden", "true");
+  aiPanel.inert = true;
   aiPanel.innerHTML = `
     <div class="santa-ai-header">
       <div class="santa-ai-brand">
@@ -125,13 +126,13 @@
       </div>
       <div class="santa-ai-controls">
         <button type="button" class="santa-ai-icon-btn" id="santa-header-stop" title="Stop or Resume Santa">⏸ Stop</button>
-        <button type="button" class="santa-ai-icon-btn" id="santa-speed-toggle" title="Toggle Santa Walk / Run speed">🏃 Run</button>
+        <button type="button" class="santa-ai-icon-btn" id="santa-speed-toggle" title="Toggle Santa Walk / Run speed"> Run</button>
         <button type="button" class="santa-ai-icon-btn santa-ai-close" id="santa-ai-close" aria-label="Close Santa AI chat">&times;</button>
       </div>
     </div>
     <div class="santa-ai-toolbar">
       <label class="santa-ai-lang-wrap" for="santa-lang-select">
-        <span aria-hidden="true">🌐</span>
+        <span aria-hidden="true"></span>
         <select class="santa-ai-lang-select" id="santa-lang-select" aria-label="Choose Santa AI language">
           <option value="en">English</option>
           <option value="ta">தமிழ் (Tamil)</option>
@@ -144,13 +145,13 @@
           <option value="gu">ગુજરાતી (Gujarati)</option>
         </select>
       </label>
-      <button type="button" class="santa-ai-icon-btn" id="santa-theme-btn" title="Cycle Light / Auto / Dark mode">🌗 Auto</button>
+      <button type="button" class="santa-ai-icon-btn" id="santa-theme-btn" title="Cycle Light / Auto / Dark mode"> Auto</button>
     </div>
     <div class="santa-ai-messages" id="santa-ai-messages" aria-live="polite"></div>
     <div class="santa-ai-chips" id="santa-ai-chips"></div>
     <form class="santa-ai-form" id="santa-ai-form" autocomplete="off">
       <input type="text" class="santa-ai-input" id="santa-ai-input" placeholder="Ask about candles, gifts, or say 'run'..." aria-label="Message Santa AI" maxlength="240" />
-      <button type="submit" class="santa-ai-send" aria-label="Send message">➤</button>
+      <button type="submit" class="santa-ai-send" aria-label="Send message"></button>
     </form>`;
   document.body.appendChild(aiPanel);
 
@@ -197,93 +198,93 @@
   const LANG_PACK = {
     en: {
       placeholder: "Ask in English, Tamil, Hindi, Telugu...",
-      welcome: "Ho Ho Ho! 🎅 I'm Santa AI Bot! I can talk in English, தமிழ், हिन्दी, తెలుగు, മലയാളം, ಕನ್ನಡ, मराठी, বাংলা & ગુજરાતી. Ask about handmade candles, Christmas gifts, prices, or custom orders!",
-      greet: "Ho Ho Ho! Merry Christmas! 🎅✨ How can I help with handmade candles or festive gifts today?",
-      candles: "🕯️ Our popular hand-poured candles include Aqua Rose Bloom, Crimson Rosebud, Peony Heart, Tulip Bouquet, Mint Bubble Cube & Festive Diya Gift Box!",
-      gifts: "🎁 For Christmas & wedding return gifts, we craft custom colours, gift boxes & bulk festive hampers in our Kattangudi studio!",
-      price: "💰 Prices vary by design & quantity — tap Contact or message us on WhatsApp (+91 78713 26620) for quick handmade quotes!",
-      contact: "📞 Reach our Kattangudi, Tamil Nadu handmade team on WhatsApp at +91 78713 26620 or via the Contact page!",
-      fallback: "✨ Ho Ho Ho! Ask me about popular candles, Christmas gift hampers, prices, bulk orders, or say 'walk', 'run', or 'stop'!"
+      welcome: "Ho Ho Ho!  I'm Santa AI Bot! I can talk in English, தமிழ், हिन्दी, తెలుగు, മലയാളം, ಕನ್ನಡ, मराठी, বাংলা & ગુજરાતી. Ask about handmade candles, Christmas gifts, prices, or custom orders!",
+      greet: "Ho Ho Ho! Merry Christmas!  How can I help with handmade candles or festive gifts today?",
+      candles: " Our popular hand-poured candles include Aqua Rose Bloom, Crimson Rosebud, Peony Heart, Tulip Bouquet, Mint Bubble Cube & Festive Diya Gift Box!",
+      gifts: " For Christmas & wedding return gifts, we craft custom colours, gift boxes & bulk festive hampers in our Kattangudi studio!",
+      price: " Prices vary by design & quantity — tap Contact or message us on WhatsApp (+91 78713 26620) for quick handmade quotes!",
+      contact: " Reach our Kattangudi, Tamil Nadu handmade team on WhatsApp at +91 78713 26620 or via the Contact page!",
+      fallback: " Ho Ho Ho! Ask me about popular candles, Christmas gift hampers, prices, bulk orders, or say 'walk', 'run', or 'stop'!"
     },
     ta: {
       placeholder: "தமிழில் கேளுங்கள் (மெழுகுவர்த்தி, பரிசு)...",
-      welcome: "வணக்கம்! ஹோ ஹோ ஹோ! 🎅 நான் சாண்டா AI பாட்! கட்டங்குடி கைவினை மெழுகுவர்த்திகள், கிறிஸ்துமஸ் பரிசுகள், மொத்த ஆர்டர்கள் பற்றி தமிழில் கேளுங்கள்!",
-      greet: "வணக்கம்! இனிய கிறிஸ்துமஸ் நல்வாழ்த்துக்கள்! 🎄✨ கைவினை மெழுகுவர்த்தி அல்லது பரிசு பெட்டிகள் வேண்டுமா?",
-      candles: "🕯️ எங்கள் பிரபலமான கைவினை மெழுகுவர்த்திகள்: அக்வா ரோஸ், கிரிம்சன் ரோஸ், பியோனி ஹார்ட், டூலிப் பூங்கொத்து, பபிள் க்யூப் மற்றும் தீப பரிசுப் பெட்டி!",
-      gifts: "🎁 கிறிஸ்துமஸ், திருமண ரிட்டர்ன் கிஃப்ட் மற்றும் பண்டிகை பரிசுப் பெட்டிகள் உங்கள் விருப்ப நிறங்களில் செய்து தருகிறோம்!",
-      price: "💰 விலை வடிவம் மற்றும் எண்ணிக்கையைப் பொறுத்து மாறும் — உடனடி விவரங்களுக்கு WhatsApp (+91 78713 26620) அல்லது தொடர்பு பக்கத்தில் கேளுங்கள்!",
-      contact: "📞 எங்கள் கட்டங்குடி, தமிழ்நாடு குழுவை WhatsApp-இல் (+91 78713 26620) அல்லது தொடர்பு பக்கத்தில் அணுகலாம்!",
-      fallback: "✨ ஹோ ஹோ ஹோ! மெழுகுவர்த்திகள், கிறிஸ்துமஸ் பரிசுகள், விலை அல்லது மொத்த ஆர்டர் பற்றி தமிழில் கேளுங்கள்!"
+      welcome: "வணக்கம்! ஹோ ஹோ ஹோ!  நான் சாண்டா AI பாட்! கட்டங்குடி கைவினை மெழுகுவர்த்திகள், கிறிஸ்துமஸ் பரிசுகள், மொத்த ஆர்டர்கள் பற்றி தமிழில் கேளுங்கள்!",
+      greet: "வணக்கம்! இனிய கிறிஸ்துமஸ் நல்வாழ்த்துக்கள்!  கைவினை மெழுகுவர்த்தி அல்லது பரிசு பெட்டிகள் வேண்டுமா?",
+      candles: " எங்கள் பிரபலமான கைவினை மெழுகுவர்த்திகள்: அக்வா ரோஸ், கிரிம்சன் ரோஸ், பியோனி ஹார்ட், டூலிப் பூங்கொத்து, பபிள் க்யூப் மற்றும் தீப பரிசுப் பெட்டி!",
+      gifts: " கிறிஸ்துமஸ், திருமண ரிட்டர்ன் கிஃப்ட் மற்றும் பண்டிகை பரிசுப் பெட்டிகள் உங்கள் விருப்ப நிறங்களில் செய்து தருகிறோம்!",
+      price: " விலை வடிவம் மற்றும் எண்ணிக்கையைப் பொறுத்து மாறும் — உடனடி விவரங்களுக்கு WhatsApp (+91 78713 26620) அல்லது தொடர்பு பக்கத்தில் கேளுங்கள்!",
+      contact: " எங்கள் கட்டங்குடி, தமிழ்நாடு குழுவை WhatsApp-இல் (+91 78713 26620) அல்லது தொடர்பு பக்கத்தில் அணுகலாம்!",
+      fallback: " ஹோ ஹோ ஹோ! மெழுகுவர்த்திகள், கிறிஸ்துமஸ் பரிசுகள், விலை அல்லது மொத்த ஆர்டர் பற்றி தமிழில் கேளுங்கள்!"
     },
     hi: {
       placeholder: "हिन्दी में पूछें (मोमबत्ती, उपहार, कीमत)...",
-      welcome: "नमस्ते! हो हो हो! 🎅 मैं सांता AI बॉट हूँ! हाथ से बनी मोमबत्तियों, क्रिसमस गिफ्ट, कीमत या बल्क ऑर्डर के बारे में हिन्दी में पूछें!",
-      greet: "नमस्ते! मेरी क्रिसमस! 🎄✨ आज मैं आपको हैंडमेड कैंडल्स या गिफ्ट बॉक्स चुनने में कैसे मदद करूँ?",
-      candles: "🕯️ हमारी लोकप्रिय हैंडमेड कैंडल्स: एक्वा रोज़, क्रिमसन रोज़बड, पियोनी हार्ट, ट्यूलिप बुके, बबल क्यूब और फेस्टिव दीया गिफ्ट बॉक्स!",
-      gifts: "🎁 क्रिसमस, शादी के रिटर्न गिफ्ट और त्योहारों के लिए हम कस्टम रंग और बल्क गिफ्ट हैम्पर बनाते हैं!",
-      price: "💰 कीमत डिज़ाइन और मात्रा पर निर्भर करती है — तुरंत जानकारी के लिए WhatsApp (+91 78713 26620) या Contact पेज पर संपर्क करें!",
-      contact: "📞 हमारी कट्टनगुडी, तमिलनाडु टीम से WhatsApp (+91 78713 26620) या Contact पेज पर जुड़ें!",
-      fallback: "✨ हो हो हो! आप कैंडल्स, क्रिसमस गिफ्ट, कीमत या कस्टम ऑर्डर के बारे में हिन्दी में पूछ सकते हैं!"
+      welcome: "नमस्ते! हो हो हो!  मैं सांता AI बॉट हूँ! हाथ से बनी मोमबत्तियों, क्रिसमस गिफ्ट, कीमत या बल्क ऑर्डर के बारे में हिन्दी में पूछें!",
+      greet: "नमस्ते! मेरी क्रिसमस!  आज मैं आपको हैंडमेड कैंडल्स या गिफ्ट बॉक्स चुनने में कैसे मदद करूँ?",
+      candles: " हमारी लोकप्रिय हैंडमेड कैंडल्स: एक्वा रोज़, क्रिमसन रोज़बड, पियोनी हार्ट, ट्यूलिप बुके, बबल क्यूब और फेस्टिव दीया गिफ्ट बॉक्स!",
+      gifts: " क्रिसमस, शादी के रिटर्न गिफ्ट और त्योहारों के लिए हम कस्टम रंग और बल्क गिफ्ट हैम्पर बनाते हैं!",
+      price: " कीमत डिज़ाइन और मात्रा पर निर्भर करती है — तुरंत जानकारी के लिए WhatsApp (+91 78713 26620) या Contact पेज पर संपर्क करें!",
+      contact: " हमारी कट्टनगुडी, तमिलनाडु टीम से WhatsApp (+91 78713 26620) या Contact पेज पर जुड़ें!",
+      fallback: " हो हो हो! आप कैंडल्स, क्रिसमस गिफ्ट, कीमत या कस्टम ऑर्डर के बारे में हिन्दी में पूछ सकते हैं!"
     },
     te: {
       placeholder: "తెలుగులో అడగండి (క్యాండిల్స్, బహుమతులు)...",
-      welcome: "నమస్కారం! హో హో హో! 🎅 నేను శాంటా AI బాట్! హ్యాండ్‌మేడ్ క్యాండిల్స్, క్రిస్మస్ గిఫ్ట్స్, ధరలు లేదా బల్క్ ఆర్డర్ల గురించి తెలుగులో అడగండి!",
-      greet: "నమస్కారం! మెర్రీ క్రిస్మస్! 🎄✨ అందమైన హ్యాండ్‌మేడ్ క్యాండిల్స్ లేదా గిఫ్ట్ బాక్సుల కోసం అడగండి!",
-      candles: "🕯️ మా ప్రసిద్ధ క్యాండిల్స్: ఆక్వా రోజ్, క్రిమ్సన్ రోజ్, పియోనీ హార్ట్, ట్యూలిప్ బొకే, బబుల్ క్యూబ్ మరియు ఫెస్టివ్ దియా గిఫ్ట్ బాక్స్!",
-      gifts: "🎁 క్రిస్మస్, పెళ్లి రిటర్న్ గిఫ్ట్స్ మరియు పండుగల కోసం కస్టమ్ రంగులలో గిఫ్ట్ హ్యాంపర్లు తయారు చేస్తాము!",
-      price: "💰 ధరలు డిజైన్ మరియు సంఖ్యను బట్టి ఉంటాయి — WhatsApp (+91 78713 26620) లేదా Contact పేజీలో అడగండి!",
-      contact: "📞 మా కట్టంగుడి, తమిళనాడు టీమ్‌ను WhatsApp (+91 78713 26620) ద్వారా సంప్రదించండి!",
-      fallback: "✨ హో హో హో! క్యాండిల్స్, క్రిస్మస్ బహుమతులు, ధరలు లేదా కస్టమ్ ఆర్డర్ల గురించి అడగండి!"
+      welcome: "నమస్కారం! హో హో హో!  నేను శాంటా AI బాట్! హ్యాండ్‌మేడ్ క్యాండిల్స్, క్రిస్మస్ గిఫ్ట్స్, ధరలు లేదా బల్క్ ఆర్డర్ల గురించి తెలుగులో అడగండి!",
+      greet: "నమస్కారం! మెర్రీ క్రిస్మస్!  అందమైన హ్యాండ్‌మేడ్ క్యాండిల్స్ లేదా గిఫ్ట్ బాక్సుల కోసం అడగండి!",
+      candles: " మా ప్రసిద్ధ క్యాండిల్స్: ఆక్వా రోజ్, క్రిమ్సన్ రోజ్, పియోనీ హార్ట్, ట్యూలిప్ బొకే, బబుల్ క్యూబ్ మరియు ఫెస్టివ్ దియా గిఫ్ట్ బాక్స్!",
+      gifts: " క్రిస్మస్, పెళ్లి రిటర్న్ గిఫ్ట్స్ మరియు పండుగల కోసం కస్టమ్ రంగులలో గిఫ్ట్ హ్యాంపర్లు తయారు చేస్తాము!",
+      price: " ధరలు డిజైన్ మరియు సంఖ్యను బట్టి ఉంటాయి — WhatsApp (+91 78713 26620) లేదా Contact పేజీలో అడగండి!",
+      contact: " మా కట్టంగుడి, తమిళనాడు టీమ్‌ను WhatsApp (+91 78713 26620) ద్వారా సంప్రదించండి!",
+      fallback: " హో హో హో! క్యాండిల్స్, క్రిస్మస్ బహుమతులు, ధరలు లేదా కస్టమ్ ఆర్డర్ల గురించి అడగండి!"
     },
     ml: {
       placeholder: "മലയാളത്തിൽ ചോദിക്കൂ (മെഴുകുതിരി, സമ്മാനം)...",
-      welcome: "നമസ്കാരം! ഹോ ഹോ ഹോ! 🎅 ഞാൻ സാന്താ AI ബോട്ട്! കൈകൊണ്ട് നിർമ്മിച്ച മെഴുകുതിരികൾ, ക്രിസ്മസ് സമ്മാനങ്ങൾ, വില എന്നിവ മലയാളത്തിൽ ചോദിക്കൂ!",
-      greet: "നമസ്കാരം! മെറി ക്രിസ്മസ്! 🎄✨ ഹാൻഡ്‌മെയ്ഡ് മെഴുകുതിരികളോ ഗിഫ്റ്റ് ബോക്സുകളോ വേണോ?",
-      candles: "🕯️ ഞങ്ങളുടെ ജനപ്രിയ മെഴുകുതിരികൾ: അക്വാ റോസ്, ക്രിംസൺ റോസ്, പിയോണി ഹാർട്ട്, ട്യൂലിപ്പ് ബൊക്കെ, ബബിൾ ക്യൂബ്, ഫെസ്റ്റിവ് ദിയ ഗിഫ്റ്റ് ബോക്സ്!",
-      gifts: "🎁 ക്രിസ്മസ്, വിവാഹ റിട്ടേൺ ഗിഫ്റ്റുകൾക്കായി ഇഷ്ട നിറങ്ങളിൽ ഗിഫ്റ്റ് ഹാംപറുകൾ തയ്യാറാക്കുന്നു!",
-      price: "💰 വില ഡിസൈനും എണ്ണവും അനുസരിച്ചാണ് — WhatsApp (+91 78713 26620) വഴി ചോദിക്കൂ!",
-      contact: "📞 കട്ടങ്കുടി, തമിഴ്നാട് സ്റ്റുഡിയോയുമായി WhatsApp (+91 78713 26620) വഴി ബന്ധപ്പെടാം!",
-      fallback: "✨ ഹോ ഹോ ഹോ! മെഴുകുതിരികൾ, ക്രിസ്മസ് സമ്മാനങ്ങൾ, വില അല്ലെങ്കിൽ കസ്റ്റം ഓർഡറുകൾ ചോദിക്കൂ!"
+      welcome: "നമസ്കാരം! ഹോ ഹോ ഹോ!  ഞാൻ സാന്താ AI ബോട്ട്! കൈകൊണ്ട് നിർമ്മിച്ച മെഴുകുതിരികൾ, ക്രിസ്മസ് സമ്മാനങ്ങൾ, വില എന്നിവ മലയാളത്തിൽ ചോദിക്കൂ!",
+      greet: "നമസ്കാരം! മെറി ക്രിസ്മസ്!  ഹാൻഡ്‌മെയ്ഡ് മെഴുകുതിരികളോ ഗിഫ്റ്റ് ബോക്സുകളോ വേണോ?",
+      candles: " ഞങ്ങളുടെ ജനപ്രിയ മെഴുകുതിരികൾ: അക്വാ റോസ്, ക്രിംസൺ റോസ്, പിയോണി ഹാർട്ട്, ട്യൂലിപ്പ് ബൊക്കെ, ബബിൾ ക്യൂബ്, ഫെസ്റ്റിവ് ദിയ ഗിഫ്റ്റ് ബോക്സ്!",
+      gifts: " ക്രിസ്മസ്, വിവാഹ റിട്ടേൺ ഗിഫ്റ്റുകൾക്കായി ഇഷ്ട നിറങ്ങളിൽ ഗിഫ്റ്റ് ഹാംപറുകൾ തയ്യാറാക്കുന്നു!",
+      price: " വില ഡിസൈനും എണ്ണവും അനുസരിച്ചാണ് — WhatsApp (+91 78713 26620) വഴി ചോദിക്കൂ!",
+      contact: " കട്ടങ്കുടി, തമിഴ്നാട് സ്റ്റുഡിയോയുമായി WhatsApp (+91 78713 26620) വഴി ബന്ധപ്പെടാം!",
+      fallback: " ഹോ ഹോ ഹോ! മെഴുകുതിരികൾ, ക്രിസ്മസ് സമ്മാനങ്ങൾ, വില അല്ലെങ്കിൽ കസ്റ്റം ഓർഡറുകൾ ചോദിക്കൂ!"
     },
     kn: {
       placeholder: "ಕನ್ನಡದಲ್ಲಿ ಕೇಳಿ (ಕ್ಯಾಂಡಲ್, ಉಡುಗೊರೆ)...",
-      welcome: "ನಮಸ್ಕಾರ! ಹೋ ಹೋ ಹೋ! 🎅 ನಾನು ಸಾಂಟಾ AI ಬಾಟ್! ಕೈಯಿಂದ ಮಾಡಿದ ಕ್ಯಾಂಡಲ್‌ಗಳು, ಕ್ರಿಸ್ಮಸ್ ಉಡುಗೊರೆಗಳು, ಬೆಲೆ ಬಗ್ಗೆ ಕನ್ನಡದಲ್ಲಿ ಕೇಳಿ!",
-      greet: "ನಮಸ್ಕಾರ! ಮೆರ್ರಿ ಕ್ರಿಸ್ಮಸ್! 🎄✨ ಹ್ಯಾಂಡ್‌ಮೇಡ್ ಕ್ಯಾಂಡಲ್ ಅಥವಾ ಗಿಫ್ಟ್ ಬಾಕ್ಸ್ ಬೇಕೇ?",
-      candles: "🕯️ ನಮ್ಮ ಜನಪ್ರಿಯ ಕ್ಯಾಂಡಲ್‌ಗಳು: ಅಕ್ವಾ ರೋಸ್, ಕ್ರಿಮ್ಸನ್ ರೋಸ್, ಪಿಯೋನಿ ಹಾರ್ಟ್, ಟುಲಿಪ್ ಬೊಕೆ, ಬಬಲ್ ಕ್ಯೂಬ್ ಮತ್ತು ದಿಯಾ ಗಿಫ್ಟ್ ಬಾಕ್ಸ್!",
-      gifts: "🎁 ಕ್ರಿಸ್ಮಸ್ ಮತ್ತು ಮದುವೆ ರಿಟರ್ನ್ ಗಿಫ್ಟ್‌ಗಳಿಗೆ ಕಸ್ಟಮ್ ಬಣ್ಣಗಳಲ್ಲಿ ಗಿಫ್ಟ್ ಹ್ಯಾಂಪರ್ ತಯಾರಿಸುತ್ತೇವೆ!",
-      price: "💰 ಬೆಲೆ ವಿನ್ಯಾಸ ಮತ್ತು ಸಂಖ್ಯೆಯ ಮೇಲೆ ಅವಲಂಬಿತವಾಗಿದೆ — WhatsApp (+91 78713 26620) ನಲ್ಲಿ ಸಂಪರ್ಕಿಸಿ!",
-      contact: "📞 ನಮ್ಮ ಕಟ್ಟಂಗುಡಿ, ತಮಿಳುನಾಡು ತಂಡವನ್ನು WhatsApp (+91 78713 26620) ನಲ್ಲಿ ಸಂಪರ್ಕಿಸಿ!",
-      fallback: "✨ ಹೋ ಹೋ ಹೋ! ಕ್ಯಾಂಡಲ್‌ಗಳು, ಕ್ರಿಸ್ಮಸ್ ಉಡುಗೊರೆಗಳು, ಬೆಲೆ ಅಥವಾ ಕಸ್ಟಮ್ ಆರ್ಡರ್ ಬಗ್ಗೆ ಕೇಳಿ!"
+      welcome: "ನಮಸ್ಕಾರ! ಹೋ ಹೋ ಹೋ!  ನಾನು ಸಾಂಟಾ AI ಬಾಟ್! ಕೈಯಿಂದ ಮಾಡಿದ ಕ್ಯಾಂಡಲ್‌ಗಳು, ಕ್ರಿಸ್ಮಸ್ ಉಡುಗೊರೆಗಳು, ಬೆಲೆ ಬಗ್ಗೆ ಕನ್ನಡದಲ್ಲಿ ಕೇಳಿ!",
+      greet: "ನಮಸ್ಕಾರ! ಮೆರ್ರಿ ಕ್ರಿಸ್ಮಸ್!  ಹ್ಯಾಂಡ್‌ಮೇಡ್ ಕ್ಯಾಂಡಲ್ ಅಥವಾ ಗಿಫ್ಟ್ ಬಾಕ್ಸ್ ಬೇಕೇ?",
+      candles: " ನಮ್ಮ ಜನಪ್ರಿಯ ಕ್ಯಾಂಡಲ್‌ಗಳು: ಅಕ್ವಾ ರೋಸ್, ಕ್ರಿಮ್ಸನ್ ರೋಸ್, ಪಿಯೋನಿ ಹಾರ್ಟ್, ಟುಲಿಪ್ ಬೊಕೆ, ಬಬಲ್ ಕ್ಯೂಬ್ ಮತ್ತು ದಿಯಾ ಗಿಫ್ಟ್ ಬಾಕ್ಸ್!",
+      gifts: " ಕ್ರಿಸ್ಮಸ್ ಮತ್ತು ಮದುವೆ ರಿಟರ್ನ್ ಗಿಫ್ಟ್‌ಗಳಿಗೆ ಕಸ್ಟಮ್ ಬಣ್ಣಗಳಲ್ಲಿ ಗಿಫ್ಟ್ ಹ್ಯಾಂಪರ್ ತಯಾರಿಸುತ್ತೇವೆ!",
+      price: " ಬೆಲೆ ವಿನ್ಯಾಸ ಮತ್ತು ಸಂಖ್ಯೆಯ ಮೇಲೆ ಅವಲಂಬಿತವಾಗಿದೆ — WhatsApp (+91 78713 26620) ನಲ್ಲಿ ಸಂಪರ್ಕಿಸಿ!",
+      contact: " ನಮ್ಮ ಕಟ್ಟಂಗುಡಿ, ತಮಿಳುನಾಡು ತಂಡವನ್ನು WhatsApp (+91 78713 26620) ನಲ್ಲಿ ಸಂಪರ್ಕಿಸಿ!",
+      fallback: " ಹೋ ಹೋ ಹೋ! ಕ್ಯಾಂಡಲ್‌ಗಳು, ಕ್ರಿಸ್ಮಸ್ ಉಡುಗೊರೆಗಳು, ಬೆಲೆ ಅಥವಾ ಕಸ್ಟಮ್ ಆರ್ಡರ್ ಬಗ್ಗೆ ಕೇಳಿ!"
     },
     mr: {
       placeholder: "मराठीत विचारा (मेणबत्ती, भेटवस्तू)...",
-      welcome: "नमस्कार! हो हो हो! 🎅 मी सांता AI बॉट आहे! हाताने बनवलेल्या मेणबत्त्या, ख्रिसमस भेटवस्तू, किंमत किंवा बल्क ऑर्डरबद्दल मराठीत विचारा!",
-      greet: "नमस्कार! मेरी ख्रिसमस! 🎄✨ आज मी तुम्हाला मेणबत्त्या किंवा गिफ्ट बॉक्स निवडायला कशी मदत करू?",
-      candles: "🕯️ आमच्या लोकप्रिय मेणबत्त्या: अ‍ॅक्वा रोझ, क्रिमसन रोझ, पियोनी हार्ट, ट्यूलिप बुके, बबल क्यूब आणि फेस्टिव्ह दिवा गिफ्ट बॉक्स!",
-      gifts: "🎁 ख्रिसमस आणि लग्नाच्या रिटर्न गिफ्ट्ससाठी आम्ही कस्टम रंगांमध्ये गिफ्ट हॅम्पर्स बनवतो!",
-      price: "💰 किंमत डिझाइन आणि संख्येनुसार असते — WhatsApp (+91 78713 26620) वर संपर्क साधा!",
-      contact: "📞 आमच्या कट्टनगुडी, तमिळनाडू टीमशी WhatsApp (+91 78713 26620) वर संपर्क साधा!",
-      fallback: "✨ हो हो हो! मेणबत्त्या, ख्रिसमस गिफ्ट्स, किंमत किंवा कस्टम ऑर्डरबद्दल मराठीत विचारा!"
+      welcome: "नमस्कार! हो हो हो!  मी सांता AI बॉट आहे! हाताने बनवलेल्या मेणबत्त्या, ख्रिसमस भेटवस्तू, किंमत किंवा बल्क ऑर्डरबद्दल मराठीत विचारा!",
+      greet: "नमस्कार! मेरी ख्रिसमस!  आज मी तुम्हाला मेणबत्त्या किंवा गिफ्ट बॉक्स निवडायला कशी मदत करू?",
+      candles: " आमच्या लोकप्रिय मेणबत्त्या: अॅक्वा रोझ, क्रिमसन रोझ, पियोनी हार्ट, ट्यूलिप बुके, बबल क्यूब आणि फेस्टिव्ह दिवा गिफ्ट बॉक्स!",
+      gifts: " ख्रिसमस आणि लग्नाच्या रिटर्न गिफ्ट्ससाठी आम्ही कस्टम रंगांमध्ये गिफ्ट हॅम्पर्स बनवतो!",
+      price: " किंमत डिझाइन आणि संख्येनुसार असते — WhatsApp (+91 78713 26620) वर संपर्क साधा!",
+      contact: " आमच्या कट्टनगुडी, तमिळनाडू टीमशी WhatsApp (+91 78713 26620) वर संपर्क साधा!",
+      fallback: " हो हो हो! मेणबत्त्या, ख्रिसमस गिफ्ट्स, किंमत किंवा कस्टम ऑर्डरबद्दल मराठीत विचारा!"
     },
     bn: {
       placeholder: "বাংলায় জিজ্ঞাসা করুন (মোমবাতি, উপহার)...",
-      welcome: "নমস্কার! হো হো হো! 🎅 আমি সান্তা AI বট! হাতে তৈরি মোমবাতি, ক্রিসমাস গিফট, দাম বা বাল্ক অর্ডার সম্পর্কে বাংলায় জিজ্ঞাসা করুন!",
-      greet: "নমস্কার! মেরি ক্রিসমাস! 🎄✨ হ্যান্ডমেড মোমবাতি বা গিফট বক্স খুঁজছেন?",
-      candles: "🕯️ আমাদের জনপ্রিয় মোমবাতি: অ্যাকোয়া রোজ, ক্রিমসন রোজ, পিওনি হার্ট, টিউলিপ বুকে, বাবল কিউব ও ফেস্টিভ দিয়া গিফট বক্স!",
-      gifts: "🎁 ক্রিসমাস ও বিয়ের রিটার্ন গিফটের জন্য আমরা কাস্টম রঙের গিফট হ্যাম্পার তৈরি করি!",
-      price: "💰 দাম ডিজাইন ও সংখ্যার ওপর নির্ভর করে — WhatsApp (+91 78713 26620) এ যোগাযোগ করুন!",
-      contact: "📞 আমাদের কট্টনগুডি, তামিলনাড়ু টিমের সাথে WhatsApp (+91 78713 26620) এ কথা বলুন!",
-      fallback: "✨ হো হো হো! মোমবাতি, ক্রিসমাস গিফট, দাম বা কাস্টম অর্ডার সম্পর্কে বাংলায় জিজ্ঞাসা করুন!"
+      welcome: "নমস্কার! হো হো হো!  আমি সান্তা AI বট! হাতে তৈরি মোমবাতি, ক্রিসমাস গিফট, দাম বা বাল্ক অর্ডার সম্পর্কে বাংলায় জিজ্ঞাসা করুন!",
+      greet: "নমস্কার! মেরি ক্রিসমাস!  হ্যান্ডমেড মোমবাতি বা গিফট বক্স খুঁজছেন?",
+      candles: " আমাদের জনপ্রিয় মোমবাতি: অ্যাকোয়া রোজ, ক্রিমসন রোজ, পিওনি হার্ট, টিউলিপ বুকে, বাবল কিউব ও ফেস্টিভ দিয়া গিফট বক্স!",
+      gifts: " ক্রিসমাস ও বিয়ের রিটার্ন গিফটের জন্য আমরা কাস্টম রঙের গিফট হ্যাম্পার তৈরি করি!",
+      price: " দাম ডিজাইন ও সংখ্যার ওপর নির্ভর করে — WhatsApp (+91 78713 26620) এ যোগাযোগ করুন!",
+      contact: " আমাদের কট্টনগুডি, তামিলনাড়ু টিমের সাথে WhatsApp (+91 78713 26620) এ কথা বলুন!",
+      fallback: " হো হো হো! মোমবাতি, ক্রিসমাস গিফট, দাম বা কাস্টম অর্ডার সম্পর্কে বাংলায় জিজ্ঞাসা করুন!"
     },
     gu: {
       placeholder: "ગુજરાતીમાં પૂછો (મીણબત્તી, ભેટ)...",
-      welcome: "નમસ્તે! હો હો હો! 🎅 હું સાન્ટા AI બોટ છું! હેન્ડમેડ મીણબત્તીઓ, ક્રિસમસ ગિફ્ટ, કિંમત કે બલ્ક ઓર્ડર વિશે ગુજરાતીમાં પૂછો!",
-      greet: "નમસ્તે! મેરી ક્રિસમસ! 🎄✨ હેન્ડમેડ કેન્ડલ્સ કે ગિફ્ટ બોક્સ માટે કેવી રીતે મદદ કરું?",
-      candles: "🕯️ અમારી લોકપ્રિય કેન્ડલ્સ: એક્વા રોઝ, ક્રિમસન રોઝ, પિયોની હાર્ટ, ટ્યુલિપ બુકે, બબલ ક્યુબ અને ફેસ્ટિવ દીયા ગિફ્ટ બોક્સ!",
-      gifts: "🎁 ક્રિસમસ અને લગ્નના રિટર્ન ગિફ્ટ માટે અમે કસ્ટમ રંગોમાં ગિફ્ટ હેમ્પર બનાવીએ છીએ!",
-      price: "💰 કિંમત ડિઝાઇન અને જથ્થા પર આધાર રાખે છે — WhatsApp (+91 78713 26620) પર સંપર્ક કરો!",
-      contact: "📞 અમારી કટ્ટનગુડી, તમિલનાડુ ટીમનો WhatsApp (+91 78713 26620) પર સંપર્ક કરો!",
-      fallback: "✨ હો હો હો! કેન્ડલ્સ, ક્રિસમસ ગિફ્ટ, કિંમત કે કસ્ટમ ઓર્ડર વિશે ગુજરાતીમાં પૂછો!"
+      welcome: "નમસ્તે! હો હો હો!  હું સાન્ટા AI બોટ છું! હેન્ડમેડ મીણબત્તીઓ, ક્રિસમસ ગિફ્ટ, કિંમત કે બલ્ક ઓર્ડર વિશે ગુજરાતીમાં પૂછો!",
+      greet: "નમસ્તે! મેરી ક્રિસમસ!  હેન્ડમેડ કેન્ડલ્સ કે ગિફ્ટ બોક્સ માટે કેવી રીતે મદદ કરું?",
+      candles: " અમારી લોકપ્રિય કેન્ડલ્સ: એક્વા રોઝ, ક્રિમસન રોઝ, પિયોની હાર્ટ, ટ્યુલિપ બુકે, બબલ ક્યુબ અને ફેસ્ટિવ દીયા ગિફ્ટ બોક્સ!",
+      gifts: " ક્રિસમસ અને લગ્નના રિટર્ન ગિફ્ટ માટે અમે કસ્ટમ રંગોમાં ગિફ્ટ હેમ્પર બનાવીએ છીએ!",
+      price: " કિંમત ડિઝાઇન અને જથ્થા પર આધાર રાખે છે — WhatsApp (+91 78713 26620) પર સંપર્ક કરો!",
+      contact: " અમારી કટ્ટનગુડી, તમિલનાડુ ટીમનો WhatsApp (+91 78713 26620) પર સંપર્ક કરો!",
+      fallback: " હો હો હો! કેન્ડલ્સ, ક્રિસમસ ગિફ્ટ, કિંમત કે કસ્ટમ ઓર્ડર વિશે ગુજરાતીમાં પૂછો!"
     }
   };
 
@@ -315,7 +316,7 @@
 
   function syncThemeBtn() {
     const mode = (window.BFW_CONFIG && window.BFW_CONFIG.getThemeMode && window.BFW_CONFIG.getThemeMode()) || "auto";
-    themeBtn.textContent = mode === "light" ? "☀️ Light" : (mode === "dark" ? "🌙 Dark" : "🌗 Auto");
+    themeBtn.textContent = mode === "light" ? " Light" : (mode === "dark" ? " Dark" : " Auto");
   }
   syncThemeBtn();
 
@@ -387,7 +388,7 @@
     for (let i = 0; i < count; i++) {
       const star = document.createElement("span");
       star.className = "santa-sparkle";
-      star.textContent = ["✨", "❄️", "⭐"][i % 3];
+      star.textContent = ["", "", "⭐"][i % 3];
       star.style.left = `${rect.left + rect.width / 2}px`;
       star.style.top = `${rect.top + rect.height / 3}px`;
       star.style.setProperty("--dx", `${Math.round(Math.random() * 130 - 65)}px`);
@@ -401,7 +402,7 @@
     const rect = santaBtn.getBoundingClientRect();
     const gift = document.createElement("span");
     gift.className = "santa-gift";
-    gift.textContent = "🎁";
+    gift.textContent = "";
     gift.style.left = `${rect.left + rect.width * 0.42}px`;
     gift.style.top = `${rect.top + 6}px`;
     document.body.appendChild(gift);
@@ -471,8 +472,8 @@
     const isRun = state.mode === "run";
     headerStopBtn.textContent = state.isStopped ? "▶ Play" : "⏸ Stop";
     speedToggle.textContent = state.forcedMode === "run"
-      ? "🚶 Walk"
-      : (state.forcedMode === "walk" ? "🏃 Run" : (isRun ? "🚶 Walk" : "🏃 Run"));
+      ? " Walk"
+      : (state.forcedMode === "walk" ? " Run" : (isRun ? " Walk" : " Run"));
   }
 
   function setStopped(stopped) {
@@ -481,13 +482,13 @@
       root.classList.remove("is-walking", "is-running");
       root.style.setProperty("--santa-flip", "1");
       santaImg.src = POSES.base;
-      showEmotion("🛑", 1600);
+      showEmotion("", 1600);
     } else {
       state.pauseUntil = 0;
       if (!isChatOpen && !isHovering && !reduceMotion) {
         santaImg.src = POSES.walk;
       }
-      showEmotion(state.mode === "run" ? "🏃" : "🚶", 1600);
+      showEmotion(state.mode === "run" ? "" : "", 1600);
     }
     syncModeUI();
   }
@@ -514,7 +515,7 @@
     const rect = santaBtn.getBoundingClientRect();
     const puff = document.createElement("span");
     puff.className = "santa-sparkle";
-    puff.textContent = isRun ? "✨" : "❄️";
+    puff.textContent = isRun ? "" : "";
     puff.style.left = `${rect.left + rect.width * (movingRight ? 0.25 : 0.75)}px`;
     puff.style.top = `${rect.bottom - 16}px`;
     puff.style.setProperty("--dx", `${movingRight ? -26 : 26}px`);
@@ -729,21 +730,21 @@
     // If user selected or typed an Indian language (non-English), reply natively in that Indian language!
     if (botLang !== "en" && !/\b(stop|pause|walk|run|sprint)\b/.test(q)) {
       if (/\b(hi|hello|hey|vanakkam|namaste|namaskaram|namaskara|nomoshkar|kem cho|merry|christmas)\b|வணக்கம்|नमस्ते|నమస్కారం|നമസ്കാരം|ನಮಸ್ಕಾರ|নমস্কার|નમસ્તે/.test(q)) {
-        return { pose: POSES.hi, text: L.greet, actions: [{ label: "Shop 🕯️", href: "shop.html", primary: true }, { label: "Contact 💌", href: "contact.html" }] };
+        return { pose: POSES.hi, text: L.greet, actions: [{ label: "Shop ", href: "shop.html", primary: true }, { label: "Contact ", href: "contact.html" }] };
       }
       if (/\b(price|cost|rate|vilai|kitna)\b|விலை|कीमत|ధర|വില|ಬೆಲೆ|दाम|કિંમત/.test(q)) {
-        return { pose: POSES.scroll, text: L.price, actions: [{ label: "WhatsApp 💬", href: buildWhatsAppUrl(rawQuery), external: true, primary: true }, { label: "Contact 💌", href: "contact.html" }] };
+        return { pose: POSES.scroll, text: L.price, actions: [{ label: "WhatsApp ", href: buildWhatsAppUrl(rawQuery), external: true, primary: true }, { label: "Contact ", href: "contact.html" }] };
       }
       if (/\b(gift|bulk|custom|wedding|hamper|xmas|christmas)\b|பரிசு|उपहार|గిఫ్ట్|സമ്മാനം|ಉಡುಗೊರೆ|भेटवस्तू|উপহার|ભેટ/.test(q)) {
-        return { pose: POSES.winkGift, text: L.gifts, actions: [{ label: "Contact 💌", href: "contact.html", primary: true }, { label: "Shop 🕯️", href: "shop.html" }] };
+        return { pose: POSES.winkGift, text: L.gifts, actions: [{ label: "Contact ", href: "contact.html", primary: true }, { label: "Shop ", href: "shop.html" }] };
       }
       if (/\b(contact|phone|whatsapp|where|location|address)\b|தொடர்பு|संपर्क|సంప్రదించండి|ബന്ധപ്പെടാം|ಸಂಪರ್ಕಿಸಿ|যোগাযোগ|સંપર્ક/.test(q)) {
-        return { pose: POSES.hi, text: L.contact, actions: [{ label: "Contact 💌", href: "contact.html", primary: true }, { label: "WhatsApp 💬", href: buildWhatsAppUrl(rawQuery), external: true }] };
+        return { pose: POSES.hi, text: L.contact, actions: [{ label: "Contact ", href: "contact.html", primary: true }, { label: "WhatsApp ", href: buildWhatsAppUrl(rawQuery), external: true }] };
       }
       if (/\b(candle|rose|tulip|diya|bubble|shop|product)\b|மெழுகுவர்த்தி|मोमबत्ती|క్యాండిల్|മെഴുകുതിരി|ಕ್ಯಾಂಡಲ್|मेणबत्ती|মোমবাতি|મીણબત્તી/.test(q)) {
-        return { pose: POSES.walk, text: L.candles, actions: [{ label: "Shop 🕯️", href: "shop.html", primary: true }, { label: "Contact 💌", href: "contact.html" }] };
+        return { pose: POSES.walk, text: L.candles, actions: [{ label: "Shop ", href: "shop.html", primary: true }, { label: "Contact ", href: "contact.html" }] };
       }
-      return { pose: POSES.cheer, text: L.fallback, actions: [{ label: "Shop 🕯️", href: "shop.html", primary: true }, { label: "WhatsApp 💬", href: buildWhatsAppUrl(rawQuery), external: true }] };
+      return { pose: POSES.cheer, text: L.fallback, actions: [{ label: "Shop ", href: "shop.html", primary: true }, { label: "WhatsApp ", href: buildWhatsAppUrl(rawQuery), external: true }] };
     }
 
     // 1. Live Motion & Fun Animation Commands
@@ -751,10 +752,10 @@
       setStopped(true);
       return {
         pose: POSES.base,
-        text: "Ho Ho Ho! 🛑 I've stopped right here and will stay put! Tap ▶ anytime or type 'walk' or 'run' to get me moving again.",
+        text: "Ho Ho Ho!  I've stopped right here and will stay put! Tap ▶ anytime or type 'walk' or 'run' to get me moving again.",
         actions: [
-          { label: "Resume Walk 🚶", primary: true, onClick: () => handleUserQuery("walk") },
-          { label: "Start Running 🏃", onClick: () => handleUserQuery("run") }
+          { label: "Resume Walk ", primary: true, onClick: () => handleUserQuery("walk") },
+          { label: "Start Running ", onClick: () => handleUserQuery("run") }
         ]
       };
     }
@@ -763,9 +764,9 @@
       setStopped(false);
       return {
         pose: POSES.hi,
-        text: "Ho Ho Ho! I'm back on my feet and moving across the screen again! 🎅✨",
+        text: "Ho Ho Ho! I'm back on my feet and moving across the screen again! ",
         actions: [
-          { label: "Watch Me Move ✨", primary: true, onClick: () => closeChat() }
+          { label: "Watch Me Move ", primary: true, onClick: () => closeChat() }
         ]
       };
     }
@@ -776,13 +777,13 @@
       state.mode = "run";
       state.pauseUntil = 0;
       syncModeUI();
-      triggerExpressivePose(POSES.cheer, "is-jumping", "🏃", 900);
+      triggerExpressivePose(POSES.cheer, "is-jumping", "", 900);
       return {
         pose: POSES.cheer,
-        text: "Ho Ho Ho! Turbo sleigh-boots activated! 🏃‍♂️💨 Close this chat or watch below — I'm sprinting across the website now!",
+        text: "Ho Ho Ho! Turbo sleigh-boots activated!  Close this chat or watch below — I'm sprinting across the website now!",
         actions: [
-          { label: "Watch Me Run! 🏃", primary: true, onClick: () => closeChat() },
-          { label: "Switch to Walk 🚶", onClick: () => handleUserQuery("walk") }
+          { label: "Watch Me Run! ", primary: true, onClick: () => closeChat() },
+          { label: "Switch to Walk ", onClick: () => handleUserQuery("walk") }
         ]
       };
     }
@@ -795,20 +796,20 @@
       syncModeUI();
       return {
         pose: POSES.walkPose,
-        text: "Got it! Switching to a calm festive stroll across the page. 🚶‍♂️❄️",
+        text: "Got it! Switching to a calm festive stroll across the page. ",
         actions: [
-          { label: "Watch Me Walk 🚶", primary: true, onClick: () => closeChat() },
-          { label: "Auto Walk + Run ✨", onClick: () => { state.forcedMode = "auto"; state.isStopped = false; syncModeUI(); closeChat(); } }
+          { label: "Watch Me Walk ", primary: true, onClick: () => closeChat() },
+          { label: "Auto Walk + Run ", onClick: () => { state.forcedMode = "auto"; state.isStopped = false; syncModeUI(); closeChat(); } }
         ]
       };
     }
 
     if (/\b(dance|party|jump|celebrate)\b/.test(q)) {
-      triggerExpressivePose(POSES.dance, "is-dancing", "🕺", 2200);
+      triggerExpressivePose(POSES.dance, "is-dancing", "", 2200);
       sparkleBurst(10);
       return {
         pose: POSES.dance,
-        text: "Woohoo! Jingle bells & candle glow — Santa is dancing for you! 🎶✨"
+        text: "Woohoo! Jingle bells & candle glow — Santa is dancing for you! "
       };
     }
 
@@ -817,7 +818,7 @@
       setTimeout(() => openGreetingCard(), 350);
       return {
         pose: POSES.winkGift,
-        text: "Opening a special Christmas Greeting Card from Blooms & Flame Wax! 🎄🎁"
+        text: "Opening a special Christmas Greeting Card from Blooms & Flame Wax! "
       };
     }
 
@@ -836,8 +837,8 @@
         text: `Ho Ho Ho! I found ${matchedProducts.length} handmade candle${matchedProducts.length > 1 ? "s" : ""} that match your wish:`,
         products: top,
         actions: [
-          { label: "Browse Full Shop 🕯️", href: "shop.html", primary: true },
-          { label: "Enquire on WhatsApp 💬", href: buildWhatsAppUrl(`Hi Blooms & Flame Wax! I'm interested in ${top.map((t) => t.name).join(", ")}.`), external: true }
+          { label: "Browse Full Shop ", href: "shop.html", primary: true },
+          { label: "Enquire on WhatsApp ", href: buildWhatsAppUrl(`Hi Blooms & Flame Wax! I'm interested in ${top.map((t) => t.name).join(", ")}.`), external: true }
         ]
       };
     }
@@ -850,8 +851,8 @@
         text: "Here are our most-loved hand-poured candles from our Kattangudi studio! Every piece is made in small batches with real studio photography:",
         products: featured.length ? featured : products.slice(0, 3),
         actions: [
-          { label: "View All 16 Candles 🕯️", href: "shop.html", primary: true },
-          { label: "Custom Order 💌", href: "contact.html" }
+          { label: "View All 16 Candles ", href: "shop.html", primary: true },
+          { label: "Custom Order ", href: "contact.html" }
         ]
       };
     }
@@ -861,11 +862,11 @@
       const picks = products.filter((p) => ["god-of-love", "festive-diya-gift-box", "peony-heart"].includes(p.id));
       return {
         pose: POSES.winkGift,
-        text: "We specialize in custom Wedding, Return Gift & Christmas candle hampers! 🎁 You can choose custom colours, quantities, and gift boxing — shipped across India.",
+        text: "We specialize in custom Wedding, Return Gift & Christmas candle hampers!  You can choose custom colours, quantities, and gift boxing — shipped across India.",
         products: picks.length ? picks : products.slice(0, 2),
         actions: [
-          { label: "WhatsApp for Bulk Quote 💬", href: buildWhatsAppUrl("Hi Blooms & Flame Wax! I'd like to enquire about custom / bulk gift candles."), primary: true, external: true },
-          { label: "Contact Form 💌", href: "contact.html" }
+          { label: "WhatsApp for Bulk Quote ", href: buildWhatsAppUrl("Hi Blooms & Flame Wax! I'd like to enquire about custom / bulk gift candles."), primary: true, external: true },
+          { label: "Contact Form ", href: "contact.html" }
         ]
       };
     }
@@ -876,8 +877,8 @@
         pose: POSES.scroll,
         text: `Because every candle is hand-poured in small batches (with custom colour & bulk gift options), pricing depends on the design and quantity. Message our makers directly on WhatsApp (${STORE.phone}) for instant pricing & shipping across India!`,
         actions: [
-          { label: "Get Price on WhatsApp 💬", href: buildWhatsAppUrl("Hi Blooms & Flame Wax! Could you share prices and availability for your candles?"), primary: true, external: true },
-          { label: "Send Enquiry 💌", href: "contact.html" }
+          { label: "Get Price on WhatsApp ", href: buildWhatsAppUrl("Hi Blooms & Flame Wax! Could you share prices and availability for your candles?"), primary: true, external: true },
+          { label: "Send Enquiry ", href: "contact.html" }
         ]
       };
     }
@@ -888,9 +889,9 @@
         pose: POSES.hi,
         text: `Blooms & Flame Wax has been hand-pouring artisanal candles since ${STORE.est} at ${STORE.address}. Reach our handmade team directly at ${STORE.phone}!`,
         actions: [
-          { label: "Chat on WhatsApp 💬", href: buildWhatsAppUrl("Hi Blooms & Flame Wax!"), primary: true, external: true },
-          { label: "Contact Page 📍", href: "contact.html" },
-          { label: "Our Story ✨", href: "about.html" }
+          { label: "Chat on WhatsApp ", href: buildWhatsAppUrl("Hi Blooms & Flame Wax!"), primary: true, external: true },
+          { label: "Contact Page ", href: "contact.html" },
+          { label: "Our Story ", href: "about.html" }
         ]
       };
     }
@@ -899,19 +900,19 @@
     if (/\b(care|burn|wick|melt|tip|tips|wax|soy|scent|smell)\b/.test(q)) {
       return {
         pose: POSES.secret,
-        text: "🕯️ Santa's Candle Care Tips: Trim the wick to ¼ inch before lighting, place sculpted floral candles on a heat-safe dish, allow an even melt pool on the first burn, and keep away from strong drafts for a clean, long glow!"
+        text: " Santa's Candle Care Tips: Trim the wick to ¼ inch before lighting, place sculpted floral candles on a heat-safe dish, allow an even melt pool on the first burn, and keep away from strong drafts for a clean, long glow!"
       };
     }
 
     // 8. Greetings / Thanks
     if (/\b(hi|hello|hey|merry|christmas|santa|good morning|good evening|namaste|vanakkam)\b/.test(q)) {
-      triggerExpressivePose(POSES.hi, "is-waving", "👋", 1500);
+      triggerExpressivePose(POSES.hi, "is-waving", "", 1500);
       return {
         pose: POSES.hi,
-        text: "Ho Ho Ho! Merry Christmas & welcome to Blooms & Flame Wax! 🎄✨ Ask me about floral candles, gift boxes, custom bulk orders, or tell me to 'run' or 'dance'!",
+        text: "Ho Ho Ho! Merry Christmas & welcome to Blooms & Flame Wax!  Ask me about floral candles, gift boxes, custom bulk orders, or tell me to 'run' or 'dance'!",
         actions: [
-          { label: "Explore Candles 🕯️", href: "shop.html", primary: true },
-          { label: "Open Christmas Card 🎁", onClick: () => openGreetingCard() }
+          { label: "Explore Candles ", href: "shop.html", primary: true },
+          { label: "Open Christmas Card ", onClick: () => openGreetingCard() }
         ]
       };
     }
@@ -920,7 +921,7 @@
       sparkleBurst(8);
       return {
         pose: POSES.party,
-        text: "You're most welcome! Wishing you warm candlelight and joyful moments! ✨🕯️"
+        text: "You're most welcome! Wishing you warm candlelight and joyful moments! "
       };
     }
 
@@ -929,8 +930,8 @@
       pose: POSES.hi,
       text: "Ho Ho Ho! I can help you explore our 16 hand-poured candles (Floral, Love, Sculpted Bubbles & Festive Diyas), plan custom return gifts, share studio contact details, or even run & dance across your screen! What would you like to see?",
       actions: [
-        { label: "Popular Candles 🕯️", primary: true, onClick: () => handleUserQuery("Show me popular candles") },
-        { label: "WhatsApp Makers 💬", href: buildWhatsAppUrl(`Hi Blooms & Flame Wax! ${rawQuery}`), external: true }
+        { label: "Popular Candles ", primary: true, onClick: () => handleUserQuery("Show me popular candles") },
+        { label: "WhatsApp Makers ", href: buildWhatsAppUrl(`Hi Blooms & Flame Wax! ${rawQuery}`), external: true }
       ]
     };
   }
@@ -954,19 +955,20 @@
   function openChat() {
     isChatOpen = true;
     bubble.classList.remove("is-open");
+    aiPanel.inert = false;
     aiPanel.classList.add("is-open");
     aiPanel.setAttribute("aria-hidden", "false");
     root.style.setProperty("--santa-flip", "1");
     santaImg.src = POSES.hi;
-    showEmotion("💬", 1800);
+    showEmotion("", 1800);
 
     if (!chatInitialized) {
       chatInitialized = true;
       appendMessage("bot", {
         text: (LANG_PACK[botLang] || LANG_PACK.en).welcome,
         actions: [
-          { label: "Explore Shop 🕯️", href: "shop.html", primary: true },
-          { label: "Christmas Card 🎁", onClick: () => openGreetingCard(0) }
+          { label: "Explore Shop ", href: "shop.html", primary: true },
+          { label: "Christmas Card ", onClick: () => openGreetingCard(0) }
         ]
       });
     }
@@ -975,6 +977,10 @@
 
   function closeChat() {
     isChatOpen = false;
+    if (document.activeElement && aiPanel.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+    aiPanel.inert = true;
     aiPanel.classList.remove("is-open");
     aiPanel.setAttribute("aria-hidden", "true");
     state.pauseUntil = 0;
@@ -988,8 +994,8 @@
     root.style.setProperty("--santa-flip", "1");
     if (!isChatOpen) {
       santaImg.src = POSES.hi;
-      showEmotion("👋", 1600);
-      showBubble("Hi! Tap me to chat with Santa AI! 💬✨", 2600);
+      showEmotion("", 1600);
+      showBubble("Hi! Tap me to chat with Santa AI! ", 2600);
     }
   });
 
@@ -1006,7 +1012,7 @@
     const isDouble = now - lastTap < 340;
     lastTap = now;
     if (isDouble) {
-      triggerExpressivePose(POSES.party, "is-ecstatic", "🥳", 2200);
+      triggerExpressivePose(POSES.party, "is-ecstatic", "", 2200);
       giftBurst();
       openGreetingCard();
       return;
@@ -1027,8 +1033,8 @@
   headerStopBtn.addEventListener("click", () => {
     setStopped(!state.isStopped);
     appendMessage("bot", state.isStopped
-      ? "Stopped right here! 🛑 Tap ▶ Play anytime to resume walking & running."
-      : "Resumed! Santa is back to walking & running across the page! 🎅✨");
+      ? "Stopped right here!  Tap ▶ Play anytime to resume walking & running."
+      : "Resumed! Santa is back to walking & running across the page! ");
   });
 
   speedToggle.addEventListener("click", () => {
@@ -1038,10 +1044,10 @@
     state.mode = next;
     state.pauseUntil = 0;
     syncModeUI();
-    showEmotion(next === "run" ? "🏃" : "🚶", 1600);
+    showEmotion(next === "run" ? "" : "", 1600);
     appendMessage("bot", next === "run"
-      ? "Switched to Run Mode! 🏃‍♂️💨 Close chat anytime to watch me sprint!"
-      : "Switched to Walk Mode! 🚶‍♂️❄️ Smooth festive stroll active.");
+      ? "Switched to Run Mode!  Close chat anytime to watch me sprint!"
+      : "Switched to Walk Mode!  Smooth festive stroll active.");
   });
 
   aiForm.addEventListener("submit", (e) => {
@@ -1060,12 +1066,12 @@
 
   /* ---------------- 9. Live Moment Reactions (Scroll, Cursor Close, Card/Button/Contact Clicks) ---------------- */
   const MOMENT_REACTIONS = [
-    { pose: POSES.hi, anim: "is-waving", emote: "👋", msg: "Hi there! Exploring our candles? ✨" },
-    { pose: POSES.jump, anim: "is-jumping", emote: "🤩", msg: "Ooh, lovely choice! 🕯️✨" },
-    { pose: POSES.dance, anim: "is-dancing", emote: "🎶", msg: "Dancing through Christmas with you! 🎄" },
-    { pose: POSES.winkGift, anim: "is-bouncing", emote: "🎁", msg: "Tap me for festive gift ideas! 🎁", gift: true },
-    { pose: POSES.cheer, anim: "is-dancing", emote: "🥳", msg: "Ho Ho Ho! Happy Holidays! 🔔" },
-    { pose: POSES.secret, anim: "is-waving", emote: "🤫", msg: "Double-click me for a Christmas Card! 💌" }
+    { pose: POSES.hi, anim: "is-waving", emote: "", msg: "Hi there! Exploring our candles? " },
+    { pose: POSES.jump, anim: "is-jumping", emote: "", msg: "Ooh, lovely choice! " },
+    { pose: POSES.dance, anim: "is-dancing", emote: "", msg: "Dancing through Christmas with you! " },
+    { pose: POSES.winkGift, anim: "is-bouncing", emote: "", msg: "Tap me for festive gift ideas! ", gift: true },
+    { pose: POSES.cheer, anim: "is-dancing", emote: "", msg: "Ho Ho Ho! Happy Holidays! " },
+    { pose: POSES.secret, anim: "is-waving", emote: "", msg: "Double-click me for a Christmas Card! " }
   ];
 
   let lastMomentAt = 0;
@@ -1101,7 +1107,7 @@
         state.mode = "run";
         state.pauseUntil = 0;
         syncModeUI();
-        showEmotion("🏃", 1600);
+        showEmotion("", 1600);
         sparkleBurst(4);
       }
     }
@@ -1118,7 +1124,7 @@
         const now = Date.now();
         if (now - lastNearAt > 4500) {
           lastNearAt = now;
-          showEmotion("👀", 1500);
+          showEmotion("", 1500);
           sparkleBurst(4);
         }
       }
@@ -1133,7 +1139,7 @@
 
     const contactEl = e.target.closest('a[href*="contact.html"], .btn--whatsapp, .product-card__link');
     if (contactEl) {
-      reactToMoment("Ho Ho Ho! Ready to help with your candle order! 💌🎁", true);
+      reactToMoment("Ho Ho Ho! Ready to help with your candle order! ", true);
       return;
     }
 

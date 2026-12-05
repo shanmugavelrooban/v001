@@ -150,7 +150,15 @@ body {
   background: var(--plum-900);
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+  -ms-user-select: none;
   transition: background-color 0.35s var(--ease), color 0.35s var(--ease);
+}
+input, textarea, select {
+  user-select: text;
+  -webkit-user-select: text;
+  -ms-user-select: text;
 }
 img, video, canvas { display: block; max-width: 100%; }
 a { color: inherit; text-decoration: none; }
@@ -465,7 +473,8 @@ main { position: relative; z-index: 1; }
 .hero__grid--single .hero__content { max-width: 760px; margin-inline: auto; display: flex; flex-direction: column; align-items: center; text-align: center; }
 .hero__grid--single .eyebrow::after { content: ""; width: 28px; height: 1.5px; background: currentColor; }
 .hero__grid--single .hero__actions { justify-content: center; }
-.hero__title { font-size: clamp(3rem, 7.4vw, 6rem); font-weight: 400; text-transform: uppercase; letter-spacing: 0.06em; line-height: 1.02; margin-bottom: 1.4rem; }
+.hero__title { font-size: clamp(3rem, 7.4vw, 6rem); font-weight: 400; text-transform: uppercase; letter-spacing: 0.06em; line-height: 1.12; margin-bottom: 1.4rem; }
+html:not([lang="en"]) .hero__title { line-height: 1.28; letter-spacing: 0.01em; text-transform: none; }
 .hero__title em { font-style: italic; text-transform: none; color: #d97706; letter-spacing: 0.01em; }
 html[data-theme="dark"] .hero__title em { color: #f59e0b; }
 .hero__text { max-width: 620px; margin-inline: auto; color: var(--muted); font-size: 1.08rem; }
@@ -1001,3 +1010,94 @@ html[data-theme="dark"] .hero__title em { color: #f59e0b; }
 
 
 .particles { display: none !important; }
+
+
+/* =========================================================
+   Developed By Back Moon Devs — Footer Trigger & Hidden Modal
+   ========================================================= */
+.footer__dev-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 4px;
+  transition: color 0.2s var(--ease);
+}
+.footer__dev-btn:hover { color: var(--gold); }
+
+.bmd-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 100020;
+  display: none;
+  background: var(--plum-900);
+  overflow-y: auto;
+}
+.bmd-modal.is-open { display: block; }
+.bmd-modal__dialog {
+  position: relative;
+  width: min(820px, 100%);
+  min-height: 100dvh;
+  margin-inline: auto;
+  padding: clamp(2.5rem, 6vw, 4.5rem) clamp(1.25rem, 4vw, 2.5rem) 4rem;
+  background: var(--plum-900);
+  color: var(--cream);
+  text-align: left;
+}
+.bmd-modal__close {
+  position: fixed;
+  top: 18px;
+  right: 20px;
+  z-index: 100025;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-strong);
+  background: var(--plum-800);
+  color: var(--cream);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  box-shadow: var(--shadow);
+}
+.bmd-modal__eyebrow {
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 0.35rem;
+}
+.bmd-modal__brand { font-size: clamp(1.9rem, 4vw, 2.5rem); margin: 0 0 0.2rem; letter-spacing: 0.06em; }
+.bmd-modal__sub { font-size: 1rem; color: var(--muted); margin: 0 0 1.2rem; font-family: var(--font-body); font-weight: 500; }
+.bmd-modal__section { margin: 1.35rem 0; padding-top: 1.15rem; border-top: 1px solid var(--line); }
+.bmd-modal__section h4 { font-size: 1.25rem; margin: 0 0 0.55rem; color: var(--cream); }
+.bmd-modal__list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.65rem; }
+.bmd-modal__list li strong { display: block; color: var(--cream); font-size: 0.94rem; }
+.bmd-modal__list li span { color: var(--muted); font-size: 0.88rem; }
+.bmd-modal__steps { margin: 0; padding-left: 1.25rem; display: grid; gap: 0.35rem; color: var(--muted); font-size: 0.92rem; }
+.bmd-modal__stack {
+  display: inline-block;
+  padding: 0.5rem 0.9rem;
+  border-radius: var(--radius-sm);
+  background: var(--plum-800);
+  border: 1px solid var(--line);
+  font-size: 0.86rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.bmd-modal__foot {
+  margin-top: 1.5rem;
+  padding-top: 1.15rem;
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+.bmd-modal__foot p { margin: 0.35rem 0; color: var(--muted); font-size: 0.9rem; }
+.bmd-modal__foot strong { color: var(--cream); }
+.bmd-modal__copy { font-size: 0.78rem !important; color: var(--muted-2) !important; margin-top: 0.8rem !important; }

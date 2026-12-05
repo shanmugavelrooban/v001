@@ -54,7 +54,7 @@
       var diff = target - Date.now();
       if (diff <= 0) {
         if (grid) grid.hidden = true;
-        if (label) label.textContent = "🎄 Merry Christmas! Festive Mode Live";
+        if (label) label.textContent = "Merry Christmas! Festive Mode Live";
         clearInterval(timer);
         return;
       }

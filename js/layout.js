@@ -326,9 +326,75 @@
         "</div>" +
         '<div class="footer__bottom">' +
           '<span>© <time data-year datetime="' + getCalendarYear() + '">' + getCalendarYear() + '</time> Blooms &amp; Flame Wax — Authentic Handmade Candles in Kattangudi, Tamil Nadu.</span>' +
-          '<span>Crafted by <strong>BackMoonDevs</strong> · Made in India<span class="footer__version" title="Website version">v' + (cfg.VERSION || "1.1.0").replace(/[^0-9.]/g, "") + "</span></span>" +
+          '<span><button type="button" class="footer__dev-btn" id="bmd-open-btn">Developed By <strong>Back Moon Devs</strong></button> · Made in India<span class="footer__version" title="Website version">v' + (cfg.VERSION || "1.1.0").replace(/[^0-9.]/g, "") + "</span></span>" +
         "</div>" +
       "</div>";
+
+    // Hidden "Developed By — BACK MOON DEV" Modal (opens only on click)
+    if (!document.getElementById("bmd-modal")) {
+      var bmdModal = document.createElement("div");
+      bmdModal.id = "bmd-modal";
+      bmdModal.className = "bmd-modal";
+      bmdModal.setAttribute("role", "dialog");
+      bmdModal.setAttribute("aria-modal", "true");
+      bmdModal.setAttribute("aria-labelledby", "bmd-modal-title");
+      bmdModal.hidden = true;
+      bmdModal.innerHTML =
+        '<div class="bmd-modal__dialog">' +
+          '<button type="button" class="bmd-modal__close" id="bmd-close-btn" aria-label="Close">&times;</button>' +
+          '<p class="bmd-modal__eyebrow">Developed By</p>' +
+          '<h2 class="bmd-modal__brand" id="bmd-modal-title">BACK MOON DEV</h2>' +
+          '<h3 class="bmd-modal__sub">Creative Web Development &amp; Digital Solutions</h3>' +
+          '<p>This website is proudly designed and developed by <strong>Back Moon Dev</strong>, delivering modern, responsive, and user-friendly website experiences.</p>' +
+          '<div class="bmd-modal__section">' +
+            '<h4>Project Showcase</h4>' +
+            '<p><strong>Bloomfloomswax Candle Company</strong></p>' +
+            '<p>A modern business website developed to showcase candle collections, brand identity, and customer enquiry services through an attractive digital experience.</p>' +
+          '</div>' +
+          '<div class="bmd-modal__section">' +
+            '<h4>What We Developed</h4>' +
+            '<ul class="bmd-modal__list">' +
+              '<li><strong>01. Modern UI/UX Design</strong><span>Creative layouts, beautiful visuals, and smooth animations.</span></li>' +
+              '<li><strong>02. Responsive Website</strong><span>Optimized for desktop, tablet, and mobile devices.</span></li>' +
+              '<li><strong>03. Product Showcase</strong><span>An organized platform to display candle collections and products.</span></li>' +
+              '<li><strong>04. Customer Enquiry Integration</strong><span>Contact forms integrated with Google Sheets and automated email notifications.</span></li>' +
+              '<li><strong>05. Performance &amp; Functionality</strong><span>Smooth navigation, functional website sections, and user-friendly interactions.</span></li>' +
+            '</ul>' +
+          '</div>' +
+          '<div class="bmd-modal__section">' +
+            '<h4>Our Development Process</h4>' +
+            '<ol class="bmd-modal__steps">' +
+              '<li>Planning &amp; Research</li>' +
+              '<li>UI/UX Design</li>' +
+              '<li>Website Development</li>' +
+              '<li>Testing &amp; Deployment</li>' +
+            '</ol>' +
+          '</div>' +
+          '<div class="bmd-modal__section">' +
+            '<h4>Technology Stack</h4>' +
+            '<span class="bmd-modal__stack">HTML5 · CSS3 · JavaScript · Google Apps Script · Google Sheets</span>' +
+          '</div>' +
+          '<div class="bmd-modal__section">' +
+            '<h4>Let\'s Build Something Amazing</h4>' +
+            '<p>Back Moon Dev focuses on creative website development and digital experiences that help businesses establish their online presence.</p>' +
+          '</div>' +
+          '<div class="bmd-modal__foot">' +
+            '<p><strong>Designed with Creativity. Developed with Passion.</strong></p>' +
+            '<p><strong>BACK MOON DEV</strong><br><em>Turning Ideas into Digital Experiences.</em></p>' +
+            '<p class="bmd-modal__copy">© 2026 Back Moon Dev. All Rights Reserved.</p>' +
+          '</div>' +
+        '</div>';
+      document.body.appendChild(bmdModal);
+
+      var openBtn = document.getElementById("bmd-open-btn");
+      var closeBtn = document.getElementById("bmd-close-btn");
+      var closeBmd = function () { bmdModal.classList.remove("is-open"); bmdModal.hidden = true; };
+      var openBmd = function () { bmdModal.hidden = false; bmdModal.classList.add("is-open"); };
+      if (openBtn) openBtn.addEventListener("click", openBmd);
+      if (closeBtn) closeBtn.addEventListener("click", closeBmd);
+      bmdModal.addEventListener("click", function (ev) { if (ev.target === bmdModal) closeBmd(); });
+      document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && bmdModal.classList.contains("is-open")) closeBmd(); });
+    }
   }
 
   updateCopyrightYear();

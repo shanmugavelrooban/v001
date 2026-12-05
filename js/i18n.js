@@ -27,7 +27,7 @@
       hero_title_1: "Light up",
       hero_title_2: "your moments",
       hero_text: "Sculpted roses, tender tulips, playful bubble cubes and festive terracotta diyas — every Blooms & Flame Wax candle is poured slowly by hand in our Kattangudi workshop, so it glows like a memory and gifts like a keepsake.",
-      hero_note: "✔ 100% Real Handmade Photos · Handcrafted Soy & Artisanal Wax · Direct Handmade Support: +91 78713 26620",
+      hero_note: " 100% Real Handmade Photos · Handcrafted Soy & Artisanal Wax · Direct Handmade Support: +91 78713 26620",
       btn_shop_now: "Contact",
       btn_our_story: "Our story",
       trust_1_title: "Est. 1999 in Tamil Nadu",
@@ -70,7 +70,7 @@
       footer_studio_title: "Kattangudi Handmade (Est. 1999)",
       footer_help_title: "Help Center (Direct WhatsApp)",
       footer_chat_btn: "Chat on WhatsApp",
-      footer_trust_badge: "✔ Verified Handmade · 317 South Street, Kattangudi, Tamil Nadu",
+      footer_trust_badge: " Verified Handmade · 317 South Street, Kattangudi, Tamil Nadu",
       trust_badge_1: "Est. 1999 in Tamil Nadu",
       trust_badge_1_sub: "317 South Street, Kattangudi, Virudhunagar District",
       trust_badge_2: "100% Real Handmade Photos",
@@ -94,7 +94,7 @@
       hero_title_1: "உங்கள் தருணங்களை",
       hero_title_2: "ஒளிரச் செய்யுங்கள்",
       hero_text: "அழகிய ரோஜாக்கள், துலிப் மலர்கள், பபுள் மெழுகுவர்த்திகள் மற்றும் பண்டிகை அகல் விளக்குகள் — ஒவ்வொரு Blooms & Flame Wax மெழுகுவர்த்தியும் எங்கள் காட்டங்குடி பட்டறையில் அன்புடன் கையால் உருவாக்கப்படுகிறது.",
-      hero_note: "✔ 100% உண்மையான தயாரிப்பு புகைப்படங்கள் · நேரடி தொடர்புக்கு: +91 78713 26620",
+      hero_note: " 100% உண்மையான தயாரிப்பு புகைப்படங்கள் · நேரடி தொடர்புக்கு: +91 78713 26620",
       btn_shop_now: "தொடர்புக்கு",
       btn_our_story: "எங்கள் கதை",
       trust_1_title: "1999 முதல் தமிழ்நாட்டில்",
@@ -137,7 +137,7 @@
       footer_studio_title: "காட்டங்குடி பட்டறை (1999 முதல்)",
       footer_help_title: "உதவி மையம் (வாட்ஸ்அப்)",
       footer_chat_btn: "வாட்ஸ்அப்பில் உரையாட",
-      footer_trust_badge: "✔ நம்பகமான கைவினைப் பட்டறை · 317 தெற்குத் தெரு, காட்டங்குடி, தமிழ்நாடு"
+      footer_trust_badge: " நம்பகமான கைவினைப் பட்டறை · 317 தெற்குத் தெரு, காட்டங்குடி, தமிழ்நாடு"
     },
     hi: {
       nav_home: "होम",
@@ -148,7 +148,7 @@
       hero_title_1: "अपने खास पलों को",
       hero_title_2: "रोशन करें",
       hero_text: "हाथ से तराशे गुलाब, ट्यूलिप, बबल क्यूब्स और त्योहारों के मिट्टी के दीये — हर Blooms & Flame Wax मोमबत्ती हमारी कट्टनगुडी कार्यशाला में प्यार से हाथों द्वारा बनाई जाती है।",
-      hero_note: "✔ 100% असली स्टूडियो फ़ोटो · शुद्ध सोया व आर्टिसनल वैक्स · सीधा संपर्क: +91 78713 26620",
+      hero_note: " 100% असली स्टूडियो फ़ोटो · शुद्ध सोया व आर्टिसनल वैक्स · सीधा संपर्क: +91 78713 26620",
       btn_shop_now: "संपर्क करें",
       btn_our_story: "हमारी कहानी",
       trust_1_title: "1999 से स्थापित",
@@ -191,7 +191,7 @@
       footer_studio_title: "कट्टनगुडी हैंडमेड (1999 से)",
       footer_help_title: "सहायता केंद्र (व्हाट्सएप)",
       footer_chat_btn: "व्हाट्सएप पर चैट करें",
-      footer_trust_badge: "✔ प्रमाणित हस्तनिर्मित · 317 साउथ स्ट्रीट, कट्टनगुडी, तमिलनाडु"
+      footer_trust_badge: " प्रमाणित हस्तनिर्मित · 317 साउथ स्ट्रीट, कट्टनगुडी, तमिलनाडु"
     },
     te: {
       nav_home: "హోమ్",
@@ -202,7 +202,7 @@
       hero_title_1: "మీ శుభ తరుణాలను",
       hero_title_2: "వెలిగించండి",
       hero_text: "అందమైన గులాబీలు, తులిప్స్, బబుల్ క్యూబ్స్ మరియు పండుగ మట్టి దీపాలు — ప్రతి Blooms & Flame Wax కొవ్వొత్తి మా కట్టంగుడి వర్క్‌షాప్‌లో చేతితో తయారు చేయబడుతుంది.",
-      hero_note: "✔ 100% నిజమైన హ్యాండ్‌మేడ్ ఫోటోలు · నేరుగా సంప్రదించండి: +91 78713 26620",
+      hero_note: " 100% నిజమైన హ్యాండ్‌మేడ్ ఫోటోలు · నేరుగా సంప్రదించండి: +91 78713 26620",
       btn_shop_now: "సంప్రదించండి",
       btn_our_story: "మా కథ",
       trust_1_title: "1999 నుండి తమిళనాడులో",
@@ -229,7 +229,7 @@
       filter_all: "అన్నీ",
       contact_title: "సంప్రదించండి",
       footer_chat_btn: "వాట్సాప్‌లో చాట్ చేయండి",
-      footer_trust_badge: "✔ ధృవీకరించబడిన హ్యాండ్‌మేడ్ · కట్టంగుడి, తమిళనాడు"
+      footer_trust_badge: " ధృవీకరించబడిన హ్యాండ్‌మేడ్ · కట్టంగుడి, తమిళనాడు"
     },
     ml: {
       nav_home: "ഹോം",
@@ -240,7 +240,7 @@
       hero_title_1: "നിങ്ങളുടെ നിമിഷങ്ങളെ",
       hero_title_2: "പ്രകാശിപ്പിക്കൂ",
       hero_text: "മനോഹരമായ റോസാപ്പൂക്കൾ, തുലിപ്സ്, ബബിൾ ക്യൂബുകൾ, ഉത്സവ ദീപങ്ങൾ — ഓരോ Blooms & Flame Wax മെഴുകുതിരിയും ഞങ്ങളുടെ കട്ടൻഗുഡിയിൽ കൈകൊണ്ട് നിർമ്മിക്കുന്നതാണ്.",
-      hero_note: "✔ 100% യഥാർത്ഥ ഹാൻഡ്‌മെയ്ഡ് ചിത്രങ്ങൾ · നേരിട്ട് ബന്ധപ്പെടാൻ: +91 78713 26620",
+      hero_note: " 100% യഥാർത്ഥ ഹാൻഡ്‌മെയ്ഡ് ചിത്രങ്ങൾ · നേരിട്ട് ബന്ധപ്പെടാൻ: +91 78713 26620",
       btn_shop_now: "ബന്ധപ്പെടുക",
       btn_our_story: "ഞങ്ങളുടെ കഥ",
       trust_1_title: "1999 മുതൽ പ്രവർത്തനപാരമ്പര്യം",
@@ -259,7 +259,7 @@
       filter_all: "എല്ലാം",
       contact_title: "ബന്ധപ്പെടുക",
       footer_chat_btn: "വാട്സ്ആപ്പിൽ ചാറ്റ് ചെയ്യുക",
-      footer_trust_badge: "✔ അംഗീകൃത ഹാൻഡ്‌മെയ്ഡ് · കട്ടൻഗുഡി, തമിഴ്‌നാട്"
+      footer_trust_badge: " അംഗീകൃത ഹാൻഡ്‌മെയ്ഡ് · കട്ടൻഗുഡി, തമിഴ്‌നാട്"
     },
     kn: {
       nav_home: "ಮುಖಪುಟ",
@@ -270,7 +270,7 @@
       hero_title_1: "ನಿಮ್ಮ ವಿಶೇಷ ಕ್ಷಣಗಳನ್ನು",
       hero_title_2: "ಬೆಳಗಿಸಿ",
       hero_text: "ಸುಂದರವಾದ ಗುಲಾಬಿಗಳು, ಟ್ಯುಲಿಪ್ಸ್, ಬಬಲ್ ಕ್ಯೂಬ್‌ಗಳು ಮತ್ತು ಹಬ್ಬದ ಮಣ್ಣಿನ ದೀಪಗಳು — ಪ್ರತಿಯೊಂದು Blooms & Flame Wax ಮೇಣದಬತ್ತಿಯನ್ನು ನಮ್ಮ ಕಟ್ಟಂಗುಡಿ ಕಾರ್ಯಾಗಾರದಲ್ಲಿ ಕೈಯಿಂದ ತಯಾರಿಸಲಾಗುತ್ತದೆ.",
-      hero_note: "✔ 100% ನೈಜ ಹ್ಯಾಂಡ್‌ಮೇಡ್ ಫೋಟೋಗಳು · ನೇರ ಸಂಪರ್ಕ: +91 78713 26620",
+      hero_note: " 100% ನೈಜ ಹ್ಯಾಂಡ್‌ಮೇಡ್ ಫೋಟೋಗಳು · ನೇರ ಸಂಪರ್ಕ: +91 78713 26620",
       btn_shop_now: "ಸಂಪರ್ಕಿಸಿ",
       btn_our_story: "ನಮ್ಮ ಕಥೆ",
       trust_1_title: "1999 ರಿಂದ ಸ್ಥಾಪಿತ",
@@ -289,7 +289,7 @@
       filter_all: "ಎಲ್ಲವೂ",
       contact_title: "ಸಂಪರ್ಕಿಸಿ",
       footer_chat_btn: "ವಾಟ್ಸಾಪ್ ಚಾಟ್ ಮಾಡಿ",
-      footer_trust_badge: "✔ ಅಧಿಕೃತ ಹ್ಯಾಂಡ್‌ಮೇಡ್ · ಕಟ್ಟಂಗುಡಿ, ತಮಿಳುನಾಡು"
+      footer_trust_badge: " ಅಧಿಕೃತ ಹ್ಯಾಂಡ್‌ಮೇಡ್ · ಕಟ್ಟಂಗುಡಿ, ತಮಿಳುನಾಡು"
     }
   };
 
