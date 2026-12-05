@@ -9,7 +9,7 @@
   var CFG = window.BFW_CONFIG;
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-  /* ---------------- 1. Fixed background video ---------------- */
+  /* ---------------- 1. Continuous Looping Fixed Background Video ---------------- */
   function initVideo() {
     var wrap = document.querySelector(".bg-video");
     if (!wrap) return;
@@ -18,7 +18,7 @@
     if (!video || !source) return;
 
     var conn = navigator.connection || {};
-    if (reduceMotion.matches || conn.saveData) { wrap.classList.add("is-static"); return; } // fallback image only
+    if (reduceMotion.matches || conn.saveData) { wrap.classList.add("is-static"); return; }
 
     var fallback = function () { wrap.classList.remove("is-playing"); wrap.classList.add("is-static"); };
     var tryPlay = function () {
@@ -27,16 +27,17 @@
       if (p && p.catch) p.catch(function () { /* autoplay blocked → fallback image stays visible */ });
     };
 
-    video.muted = true; // required for autoplay on iOS / Chrome
+    video.muted = true;
+    video.loop = true;
+    video.playsInline = true;
     video.addEventListener("playing", function () { wrap.classList.add("is-playing"); });
     video.addEventListener("error", fallback);
     source.addEventListener("error", fallback);
     video.addEventListener("canplay", tryPlay, { once: true });
 
-    source.src = source.getAttribute("data-src"); // load once; never re-assigned → no restarts
+    source.src = source.getAttribute("data-src");
     video.load();
 
-    // Pause when tab hidden (saves battery) and resume from the same frame.
     document.addEventListener("visibilitychange", function () { if (document.hidden) video.pause(); else tryPlay(); });
     reduceMotion.addEventListener("change", function (e) {
       if (e.matches) { video.pause(); wrap.classList.remove("is-playing"); } else tryPlay();
@@ -74,16 +75,19 @@
       } else {
         xPos = Math.random() * w;
       }
-      var kindRoll = Math.random();
-      var kind = kindRoll < 0.45 ? "mono" : (kindRoll < 0.8 ? "gold" : "accent");
+      // CHRISTMAS: 65% crystal snowflakes, 35% small glowing ice sparkles — falling down
+      var isFlake = Math.random() < 0.65;
+      var size = isFlake ? Math.random() * 7 + 4 : Math.random() * 1.8 + 0.9;
       return {
         x: xPos,
-        y: anywhere ? Math.random() * h : h + 14,
-        r: Math.random() * 2.6 + 1.0,
-        vy: Math.random() * 0.55 + 0.2,
-        vx: (Math.random() - 0.5) * 0.25,
+        y: anywhere ? Math.random() * h : -20,
+        r: size,
+        vy: (isFlake ? 0.35 : 0.5) + Math.random() * 0.7 + size * 0.03,
+        vx: (Math.random() - 0.5) * 0.3,
+        rot: Math.random() * Math.PI,
+        vr: (Math.random() - 0.5) * 0.012,
         life: Math.random() * Math.PI * 2,
-        kind: kind
+        kind: isFlake ? "flake" : "sparkle"
       };
     }
 
@@ -110,26 +114,43 @@
       ctx.restore();
     }
 
+    /** Six-armed crystal snowflake with side branches */
+    function drawFlake(p, rgb, a, light) {
+      var s = p.r;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.strokeStyle = "rgba(" + rgb + "," + a + ")";
+      ctx.lineWidth = Math.max(1, s * 0.16);
+      ctx.lineCap = "round";
+      if (!light) { ctx.shadowColor = "rgba(160, 210, 255, 0.9)"; ctx.shadowBlur = 6; }
+      ctx.beginPath();
+      for (var k = 0; k < 6; k++) {
+        ctx.moveTo(0, 0); ctx.lineTo(0, -s);
+        ctx.moveTo(0, -s * 0.55); ctx.lineTo(-s * 0.3, -s * 0.8);
+        ctx.moveTo(0, -s * 0.55); ctx.lineTo(s * 0.3, -s * 0.8);
+        ctx.rotate(Math.PI / 3);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
     function frame() {
       ctx.clearRect(0, 0, w, h);
       var light = isLight();
+      // Crystal ice colours: icy white-blue on dark, deep ice-blue on light
+      var rgb = light ? "40,105,170" : "225,242,255";
 
       for (var i = 0; i < parts.length; i++) {
         var p = parts[i];
-        p.y -= p.vy;
-        p.x += p.vx + Math.sin(p.life) * 0.22;
-        p.life += 0.028;
-        if (p.y < -16) parts[i] = p = spawn(false);
+        p.y += p.vy;
+        p.x += p.vx + Math.sin(p.life) * 0.35;
+        p.rot += p.vr;
+        p.life += 0.02;
+        if (p.y > h + 20) parts[i] = p = spawn(false);
 
-        var a = 0.48 + Math.sin(p.life * 2) * 0.28;
-        var rgb;
-        if (light) {
-          // Light mode: crisp monochrome black / charcoal / slate particles
-          rgb = p.kind === "mono" ? "10,10,12" : (p.kind === "gold" ? "45,45,50" : "90,90,98");
-        } else {
-          // Dark mode: crisp monochrome pure white / silver / platinum particles
-          rgb = p.kind === "mono" ? "255,255,255" : (p.kind === "gold" ? "220,220,226" : "180,180,188");
-        }
+        var a = 0.6 + Math.sin(p.life * 2) * 0.25;
+        if (p.kind === "flake") { drawFlake(p, rgb, light ? a * 0.75 : a, light); continue; }
 
         var g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 4.5);
         g.addColorStop(0, "rgba(" + rgb + "," + Math.min(0.95, a + 0.2) + ")");
@@ -336,7 +357,6 @@
 
   document.addEventListener("DOMContentLoaded", function () {
     initVideo();
-    initParticles();
     initSmoothScroll();
     observeReveal(document);
     initFeatured();

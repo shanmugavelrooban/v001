@@ -1,0 +1,923 @@
+/* =========================================================
+   Blooms & Flame Wax — Always-Animated Santa AI Bot (santa-bot.css)
+   Continuous Walk & Run Motion + Interactive AI Chat Assistant
+   ========================================================= */
+
+/* ---------------- 1. Roaming Santa Runner Stage ---------------- */
+#christmas-santa-widget {
+  position: fixed;
+  left: 0;
+  bottom: 12px;
+  z-index: 99990;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  font-family: "Jost", system-ui, -apple-system, "Segoe UI", sans-serif;
+  transform: translate3d(var(--santa-x, 24px), 0, 0);
+  will-change: transform;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+#christmas-santa-widget.is-visible {
+  opacity: 1;
+}
+
+#christmas-santa-trigger {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  filter: drop-shadow(0 10px 16px rgba(0, 18, 40, 0.45));
+  animation: santa-float 2.6s ease-in-out infinite;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#christmas-santa-trigger img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: scaleX(var(--santa-flip, 1)) rotate(var(--santa-tilt, 0deg));
+  transition: transform 0.18s ease;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+#christmas-santa-trigger:hover {
+  filter: drop-shadow(0 12px 22px rgba(130, 222, 255, 0.55));
+}
+#christmas-santa-trigger:focus-visible {
+  outline: 3px solid #8eeaff;
+  outline-offset: 5px;
+  border-radius: 50%;
+}
+
+/* Ground shadow under Santa's boots */
+#christmas-santa-trigger::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 64px;
+  height: 11px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(0, 12, 28, 0.48) 0%, rgba(0, 12, 28, 0) 72%);
+  pointer-events: none;
+  z-index: -1;
+}
+
+/* Compact AI Bot Pill Bar below Santa */
+.santa-ai-bar {
+  margin-top: -6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  pointer-events: auto;
+}
+.santa-ai-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(190, 236, 255, 0.55);
+  background: linear-gradient(135deg, rgba(13, 30, 50, 0.92), rgba(22, 48, 76, 0.92));
+  color: #f4fbff;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  box-shadow: 0 6px 18px rgba(0, 16, 36, 0.42), 0 0 12px rgba(126, 214, 255, 0.25);
+  cursor: pointer;
+  pointer-events: auto;
+  white-space: nowrap;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.santa-ai-pill:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(0, 16, 36, 0.52), 0 0 18px rgba(126, 214, 255, 0.45);
+}
+.santa-stop-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(190, 236, 255, 0.55);
+  background: linear-gradient(135deg, rgba(198, 40, 57, 0.92), rgba(145, 22, 36, 0.94));
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 6px 16px rgba(0, 16, 36, 0.42);
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+.santa-stop-btn:hover {
+  transform: scale(1.08);
+}
+.santa-stop-btn.is-stopped {
+  background: linear-gradient(135deg, #27a86b, #1c7c4e);
+  border-color: rgba(175, 255, 215, 0.65);
+}
+.santa-ai-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4ef0a5;
+  box-shadow: 0 0 8px #4ef0a5;
+  animation: santa-dot-pulse 1.6s ease-in-out infinite;
+}
+.santa-ai-mode {
+  opacity: 0.85;
+  font-weight: 500;
+  font-size: 10px;
+  padding-left: 5px;
+  border-left: 1px solid rgba(255, 255, 255, 0.24);
+}
+
+/* Expressive action states */
+#christmas-santa-widget.is-walking #christmas-santa-trigger {
+  animation: santa-walk-step 0.48s ease-in-out infinite;
+}
+#christmas-santa-widget.is-running #christmas-santa-trigger {
+  animation: santa-run-step 0.28s ease-in-out infinite;
+  filter: drop-shadow(0 10px 18px rgba(120, 216, 255, 0.48));
+}
+#christmas-santa-widget.is-near #christmas-santa-trigger {
+  animation: santa-near 0.6s ease-in-out infinite;
+  filter: drop-shadow(0 10px 18px rgba(127, 224, 255, 0.55));
+}
+#christmas-santa-widget.is-waving #christmas-santa-trigger {
+  animation: santa-wave 0.65s ease-in-out 2;
+}
+#christmas-santa-widget.is-jumping #christmas-santa-trigger {
+  animation: santa-jump 0.72s cubic-bezier(0.22, 1, 0.36, 1) 2;
+}
+#christmas-santa-widget.is-dancing #christmas-santa-trigger {
+  animation: santa-dance 0.46s ease-in-out 4;
+}
+#christmas-santa-widget.is-bouncing #christmas-santa-trigger {
+  animation: santa-bounce 0.6s ease;
+}
+#christmas-santa-widget.is-ecstatic #christmas-santa-trigger {
+  animation: santa-ecstatic 0.82s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Expressive emotion pill above Santa's head */
+#christmas-santa-emotion {
+  position: absolute;
+  top: -16px;
+  left: 50%;
+  transform: translate(-50%, 8px) scale(0.5);
+  min-width: 32px;
+  height: 32px;
+  padding: 0 7px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+  line-height: 1;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.98), rgba(220, 246, 255, 0.98));
+  border: 1.5px solid #bfefff;
+  box-shadow: 0 6px 16px rgba(0, 41, 75, 0.25);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#christmas-santa-emotion.is-show {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+/* Floating reaction speech bubble above Santa */
+#christmas-santa-message {
+  position: absolute;
+  bottom: 132px;
+  left: 50%;
+  transform: translateX(-50%) translateY(8px) scale(0.95);
+  width: max-content;
+  max-width: min(240px, 72vw);
+  padding: 10px 13px;
+  border: 1px solid rgba(216, 245, 255, 0.78);
+  border-radius: 15px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.95), rgba(223, 247, 255, 0.95));
+  color: #133452;
+  box-shadow: 0 10px 28px rgba(0, 32, 62, 0.25);
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+#christmas-santa-message.is-open {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0) scale(1);
+  pointer-events: auto;
+}
+#christmas-santa-message::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  width: 12px;
+  height: 12px;
+  background: #e9faff;
+  border-right: 1px solid rgba(216, 245, 255, 0.78);
+  border-bottom: 1px solid rgba(216, 245, 255, 0.78);
+  transform: translateX(-50%) rotate(45deg);
+}
+.santa-msg-text {
+  display: block;
+  font-weight: 500;
+}
+.santa-bubble-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 7px;
+  padding: 4px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #c62839, #9e1b2a);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(198, 40, 57, 0.34);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.santa-bubble-cta:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(198, 40, 57, 0.5);
+}
+
+/* ---------------- 2. Santa AI Chat Drawer ---------------- */
+#santa-ai-panel {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 100005;
+  width: min(375px, calc(100vw - 24px));
+  height: min(540px, calc(100vh - 36px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  overflow: hidden;
+  font-family: "Jost", system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: linear-gradient(160deg, rgba(13, 21, 34, 0.96), rgba(18, 32, 50, 0.95));
+  color: #f3f8ff;
+  border: 1.5px solid rgba(192, 232, 255, 0.38);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.58), 0 0 34px rgba(126, 214, 255, 0.22);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  opacity: 0;
+  transform: translateY(22px) scale(0.94);
+  pointer-events: none;
+  transition: opacity 0.26s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#santa-ai-panel.is-open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+/* Header */
+.santa-ai-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  background: linear-gradient(135deg, rgba(198, 40, 57, 0.28), rgba(24, 52, 82, 0.65));
+  border-bottom: 1px solid rgba(192, 232, 255, 0.2);
+}
+.santa-ai-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.santa-ai-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  object-fit: contain;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.22), rgba(145, 216, 255, 0.08));
+  border: 1.5px solid rgba(255, 224, 155, 0.65);
+  padding: 2px;
+  flex-shrink: 0;
+}
+.santa-ai-title-wrap {
+  min-width: 0;
+}
+.santa-ai-title {
+  margin: 0;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: #ffffff;
+}
+.santa-ai-sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: #bfe4ff;
+  margin-top: 2px;
+}
+.santa-ai-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.santa-ai-icon-btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(208, 238, 255, 0.34);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transition: background 0.18s ease, transform 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+.santa-ai-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+.santa-ai-close {
+  width: 30px;
+  padding: 0;
+  font-size: 18px;
+}
+.santa-ai-close:hover {
+  background: rgba(214, 54, 73, 0.45);
+}
+
+/* Language & Theme Sub-toolbar */
+.santa-ai-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(208, 238, 255, 0.14);
+}
+.santa-ai-lang-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #cfe8ff;
+}
+.santa-ai-lang-select {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(208, 238, 255, 0.32);
+  background: rgba(12, 20, 34, 0.88);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+[data-theme="light"] .santa-ai-toolbar {
+  background: rgba(42, 24, 28, 0.04);
+  border-bottom-color: rgba(180, 148, 120, 0.22);
+}
+[data-theme="light"] .santa-ai-lang-wrap { color: #3a2b2e; }
+[data-theme="light"] .santa-ai-lang-select {
+  background: #ffffff;
+  color: #1a2634;
+  border-color: rgba(42, 24, 28, 0.24);
+}
+[data-theme="light"] .santa-ai-sub { color: #4a3538; }
+[data-theme="light"] .santa-ai-icon-btn:hover { background: rgba(42, 24, 28, 0.16); }
+
+/* Messages body */
+.santa-ai-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  scroll-behavior: smooth;
+}
+.santa-ai-messages::-webkit-scrollbar {
+  width: 5px;
+}
+.santa-ai-messages::-webkit-scrollbar-thumb {
+  background: rgba(190, 232, 255, 0.28);
+  border-radius: 999px;
+}
+
+.santa-chat-row {
+  display: flex;
+  flex-direction: column;
+  max-width: 88%;
+  animation: santa-msg-in 0.22s ease-out;
+}
+.santa-chat-row--bot {
+  align-self: flex-start;
+}
+.santa-chat-row--user {
+  align-self: flex-end;
+}
+
+.santa-chat-bubble {
+  padding: 10px 13px;
+  border-radius: 16px;
+  font-size: 13px;
+  line-height: 1.48;
+  word-wrap: break-word;
+}
+.santa-chat-row--bot .santa-chat-bubble {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(192, 232, 255, 0.22);
+  border-bottom-left-radius: 4px;
+  color: #f3f9ff;
+}
+.santa-chat-row--user .santa-chat-bubble {
+  background: linear-gradient(135deg, #c93042, #9e1e2e);
+  color: #ffffff;
+  border-bottom-right-radius: 4px;
+  box-shadow: 0 4px 14px rgba(198, 40, 57, 0.32);
+}
+
+/* Mini product cards inside AI reply */
+.santa-product-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.santa-product-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 12px;
+  background: rgba(8, 16, 28, 0.6);
+  border: 1px solid rgba(192, 232, 255, 0.24);
+  text-decoration: none;
+  color: inherit;
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+.santa-product-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 218, 138, 0.65);
+}
+.santa-product-card img {
+  width: 50px;
+  height: 50px;
+  border-radius: 9px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.santa-product-info {
+  min-width: 0;
+  flex: 1;
+}
+.santa-product-name {
+  display: block;
+  font-weight: 600;
+  font-size: 12.5px;
+  color: #ffdfa0;
+  margin-bottom: 2px;
+}
+.santa-product-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 11px;
+  color: #c7ddef;
+  line-height: 1.35;
+}
+
+.santa-chat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.santa-chat-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  border: 1px solid rgba(206, 236, 255, 0.4);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  transition: background 0.18s ease;
+}
+.santa-chat-action-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+.santa-chat-action-btn--primary {
+  background: linear-gradient(135deg, #f3c46b, #d89b32);
+  border-color: transparent;
+  color: #1a1208;
+}
+.santa-chat-action-btn--primary:hover {
+  background: linear-gradient(135deg, #ffd480, #e5ab42);
+}
+
+/* Typing indicator */
+.santa-typing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 9px 14px;
+}
+.santa-typing span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #9fdcff;
+  animation: santa-typing-bounce 1s ease-in-out infinite;
+}
+.santa-typing span:nth-child(2) { animation-delay: 0.16s; }
+.santa-typing span:nth-child(3) { animation-delay: 0.32s; }
+
+/* Quick suggestion chips */
+.santa-ai-chips {
+  display: flex;
+  gap: 6px;
+  padding: 8px 12px 6px;
+  overflow-x: auto;
+  border-top: 1px solid rgba(192, 232, 255, 0.14);
+  scrollbar-width: none;
+}
+.santa-ai-chips::-webkit-scrollbar {
+  display: none;
+}
+.santa-chip {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(192, 232, 255, 0.3);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e4f3ff;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+.santa-chip:hover {
+  background: rgba(198, 40, 57, 0.35);
+  border-color: rgba(255, 185, 195, 0.55);
+}
+
+/* Input form */
+.santa-ai-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  background: rgba(8, 15, 26, 0.55);
+  border-top: 1px solid rgba(192, 232, 255, 0.14);
+}
+.santa-ai-input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(192, 232, 255, 0.3);
+  background: rgba(255, 255, 255, 0.09);
+  color: #ffffff;
+  font-size: 13px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+.santa-ai-input::placeholder {
+  color: rgba(208, 232, 250, 0.65);
+}
+.santa-ai-input:focus {
+  border-color: #8eeaff;
+  background: rgba(255, 255, 255, 0.14);
+}
+.santa-ai-send {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 0;
+  background: linear-gradient(135deg, #d83648, #a41d2d);
+  color: #ffffff;
+  font-size: 15px;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 12px rgba(200, 42, 60, 0.4);
+  transition: transform 0.18s ease;
+}
+.santa-ai-send:hover {
+  transform: scale(1.06);
+}
+
+/* Light theme adaptation */
+[data-theme="light"] #santa-ai-panel {
+  background: linear-gradient(160deg, rgba(255, 252, 248, 0.97), rgba(242, 248, 255, 0.97));
+  color: #1a2634;
+  border-color: rgba(180, 148, 120, 0.36);
+  box-shadow: 0 22px 54px rgba(24, 34, 52, 0.22);
+}
+[data-theme="light"] .santa-ai-header {
+  background: linear-gradient(135deg, rgba(198, 40, 57, 0.12), rgba(212, 166, 94, 0.18));
+  border-bottom-color: rgba(180, 148, 120, 0.24);
+}
+[data-theme="light"] .santa-ai-title { color: #2a181c; }
+[data-theme="light"] .santa-ai-sub { color: #5b4a4e; }
+[data-theme="light"] .santa-ai-icon-btn {
+  background: rgba(42, 24, 28, 0.08);
+  border-color: rgba(42, 24, 28, 0.18);
+  color: #2a181c;
+}
+[data-theme="light"] .santa-chat-row--bot .santa-chat-bubble {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(180, 148, 120, 0.28);
+  color: #1f2b38;
+}
+[data-theme="light"] .santa-product-card {
+  background: rgba(255, 255, 255, 0.95);
+  border-color: rgba(180, 148, 120, 0.32);
+}
+[data-theme="light"] .santa-product-name { color: #8c2330; }
+[data-theme="light"] .santa-product-desc { color: #4d5a68; }
+[data-theme="light"] .santa-chat-action-btn {
+  background: rgba(42, 24, 28, 0.07);
+  border-color: rgba(42, 24, 28, 0.2);
+  color: #2a181c;
+}
+[data-theme="light"] .santa-chip {
+  background: rgba(42, 24, 28, 0.06);
+  border-color: rgba(42, 24, 28, 0.18);
+  color: #2a181c;
+}
+[data-theme="light"] .santa-ai-form {
+  background: rgba(245, 240, 235, 0.78);
+  border-top-color: rgba(180, 148, 120, 0.22);
+}
+[data-theme="light"] .santa-ai-input {
+  background: #ffffff;
+  border-color: rgba(180, 148, 120, 0.38);
+  color: #1e2936;
+}
+[data-theme="light"] .santa-ai-input::placeholder { color: #7a8594; }
+
+/* ---------------- 3. Animated Sparkles, Gifts & Greeting Card ---------------- */
+.santa-sparkle {
+  position: fixed;
+  z-index: 100000;
+  pointer-events: none;
+  font-size: 18px;
+  animation: santa-sparkle 0.85s ease-out forwards;
+}
+.santa-gift {
+  position: fixed;
+  z-index: 100000;
+  pointer-events: none;
+  font-size: 38px;
+  animation: santa-gift 1.05s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+.santa-emote-pop {
+  position: fixed;
+  z-index: 100001;
+  pointer-events: none;
+  font-size: 24px;
+  animation: santa-emote-rise 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Christmas Greeting Card Pop-up */
+#santa-greeting-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100020;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(5, 10, 18, 0.68);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.32s ease;
+}
+#santa-greeting-backdrop.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+.santa-greeting-card {
+  position: relative;
+  width: min(400px, 100%);
+  padding: 28px 24px 24px;
+  border-radius: 24px;
+  text-align: center;
+  background: linear-gradient(155deg, rgba(12, 18, 28, 0.95), rgba(18, 30, 46, 0.94));
+  color: #f4f9ff;
+  border: 1.5px solid rgba(208, 238, 255, 0.45);
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.55), 0 0 32px rgba(143, 211, 255, 0.32);
+  transform: translateY(18px) scale(0.92);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#santa-greeting-backdrop.is-open .santa-greeting-card {
+  transform: translateY(0) scale(1);
+}
+.santa-card-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(208, 238, 255, 0.38);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.santa-card-close:hover { background: rgba(214, 54, 73, 0.35); }
+.santa-card-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  background: rgba(214, 54, 73, 0.22);
+  border: 1px solid rgba(214, 54, 73, 0.55);
+  color: #fff;
+  margin-bottom: 12px;
+}
+.santa-card-img {
+  width: 116px;
+  height: 116px;
+  margin: 0 auto 12px;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.45)) drop-shadow(0 0 16px rgba(184, 227, 255, 0.4));
+}
+.santa-card-title {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 28px;
+  line-height: 1.15;
+  margin: 0 0 8px;
+  color: #fff;
+}
+.santa-card-msg {
+  font-size: 14px;
+  line-height: 1.55;
+  color: #c5daee;
+  margin: 0 0 18px;
+}
+.santa-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.santa-card-btn {
+  padding: 9px 18px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+  border: 1px solid rgba(215, 240, 255, 0.55);
+}
+.santa-card-btn--primary { background: linear-gradient(135deg, #e8f5ff, #b8e3ff); color: #0b2238; }
+.santa-card-btn--ghost { background: rgba(255, 255, 255, 0.08); color: #f4f9ff; }
+
+/* ---------------- 4. Keyframes ---------------- */
+@keyframes santa-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-7px); }
+}
+@keyframes santa-walk-step {
+  0%, 100% { transform: translateY(0) rotate(-3.5deg); }
+  50% { transform: translateY(-8px) rotate(3.5deg); }
+}
+@keyframes santa-run-step {
+  0%, 100% { transform: translateY(0) rotate(-7deg) scale(1.02); }
+  50% { transform: translateY(-15px) rotate(7deg) scale(1.04); }
+}
+@keyframes santa-near {
+  0%, 100% { transform: translateY(0) scale(1.04); }
+  50% { transform: translateY(-9px) scale(1.08); }
+}
+@keyframes santa-wave {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  25% { transform: translateY(-6px) rotate(-10deg); }
+  75% { transform: translateY(-6px) rotate(10deg); }
+}
+@keyframes santa-jump {
+  0%, 100% { transform: translateY(0) scale(1); }
+  40% { transform: translateY(-28px) scale(1.06); }
+  75% { transform: translateY(-4px) scale(0.96); }
+}
+@keyframes santa-dance {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  25% { transform: translate(-7px, -10px) rotate(-11deg); }
+  75% { transform: translate(7px, -10px) rotate(11deg); }
+}
+@keyframes santa-bounce {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  30% { transform: translateY(-24px) rotate(-8deg); }
+  65% { transform: translateY(0) rotate(7deg); }
+}
+@keyframes santa-ecstatic {
+  0% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-30px) scale(1.15) rotate(-10deg); }
+  70% { transform: translateY(-10px) scale(1.09) rotate(10deg); }
+  100% { transform: translateY(0) scale(1) rotate(0); }
+}
+@keyframes santa-dot-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.8); }
+}
+@keyframes santa-msg-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes santa-typing-bounce {
+  0%, 80%, 100% { transform: translateY(0); opacity: 0.45; }
+  40% { transform: translateY(-5px); opacity: 1; }
+}
+@keyframes santa-sparkle {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.4); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1.4); }
+}
+@keyframes santa-gift {
+  0% { opacity: 0; transform: translateY(15px) scale(0.3) rotate(-15deg); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-100px) scale(1.3) rotate(15deg); }
+}
+@keyframes santa-emote-rise {
+  0% { opacity: 0; transform: translate(0, 10px) scale(0.4); }
+  25% { opacity: 1; transform: translate(calc(var(--ex, 0px) * 0.35), -24px) scale(1.25); }
+  100% { opacity: 0; transform: translate(var(--ex, 0px), -88px) scale(1.05); }
+}
+
+/* ---------------- 5. Responsive & Reduced Motion ---------------- */
+@media (max-width: 600px) {
+  #christmas-santa-widget { bottom: 8px; }
+  #christmas-santa-trigger { width: 88px; height: 88px; }
+  .santa-ai-pill { font-size: 10px; padding: 3px 9px; }
+  #christmas-santa-message { bottom: 108px; max-width: 205px; font-size: 11.5px; }
+  #santa-ai-panel {
+    right: 12px;
+    bottom: 12px;
+    width: calc(100vw - 24px);
+    height: min(500px, calc(100vh - 24px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #christmas-santa-trigger,
+  .santa-ai-dot,
+  .santa-sparkle,
+  .santa-gift,
+  .santa-emote-pop {
+    animation: none !important;
+  }
+  #santa-ai-panel,
+  #christmas-santa-message,
+  #christmas-santa-emotion,
+  .santa-greeting-card {
+    transition: none;
+  }
+}
