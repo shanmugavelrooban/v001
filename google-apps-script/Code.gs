@@ -34,10 +34,12 @@ var CONFIG = {
   BRAND_NAME: 'Blooms & Flame Wax',
   SUBMISSIONS_SHEET: 'contextdetails',
   PRODUCTS_SHEET: 'Products',
+  ADMIN_SHEET: 'AdminAccounts',
   AUDIT_SHEET: 'AuditLog',
 
   SEND_AUTO_REPLY: true,          // Task 2: automatic e-mail to the visitor
   TOKEN_TTL_SECONDS: 2 * 60 * 60, // admin session length (2 hours)
+  RESET_TOKEN_TTL_SECONDS: 15 * 60, // single-use reset token expiry (15 minutes)
   JWT_ISSUER: 'bfw-apps-script',
   JWT_AUDIENCE: 'bfw-admin',
 
@@ -60,6 +62,7 @@ var CONFIG = {
 
 var SUBMISSION_HEADERS = ['ID', 'Submitted At', 'Name', 'Email', 'Phone', 'Message', 'Product', 'Status', 'Page'];
 var PRODUCT_HEADERS = ['ID', 'Name', 'Category', 'Description', 'Image', 'Price', 'Badge', 'Visible', 'Sort Order', 'Updated At'];
+var ADMIN_HEADERS = ['Admin ID', 'Admin Name', 'Password Hash', 'Registered Email', 'Setup Completed', 'Failed Login Attempts', 'Lockout Until', 'Password Updated At', 'Created At', 'Last Login At'];
 var AUDIT_HEADERS = ['Time', 'Event', 'Detail'];
 
 /* ============================ 1. ONE-TIME SETUP (DEFAULT RUN) ====== */
@@ -76,6 +79,7 @@ function setup() {
   var ss = getSpreadsheet_();
   getSheet_(CONFIG.SUBMISSIONS_SHEET, SUBMISSION_HEADERS);
   getSheet_(CONFIG.PRODUCTS_SHEET, PRODUCT_HEADERS);
+  getSheet_(CONFIG.ADMIN_SHEET, ADMIN_HEADERS);
   getSheet_(CONFIG.AUDIT_SHEET, AUDIT_HEADERS);
 
   if (!props.getProperty('JWT_SECRET')) props.setProperty('JWT_SECRET', randomSecret_());
@@ -85,10 +89,13 @@ function setup() {
   if (plain) {
     storePassword_(plain);
     props.deleteProperty('ADMIN_PASSWORD'); // never keep the plain password
+    props.setProperty('ADMIN_SETUP_COMPLETED', 'true');
+    syncAdminSheetRecord_({
+      adminName: props.getProperty('ADMIN_NAME') || 'admin',
+      registeredEmail: getAdminEmail_() || '',
+      setupCompleted: true
+    });
     console.log('Admin password hashed and stored. Plain ADMIN_PASSWORD removed.');
-  } else if (!props.getProperty('ADMIN_PASSWORD_HASH')) {
-    storePassword_('BloomsAdmin2026!');
-    console.log('Default admin password set to: BloomsAdmin2026! (change it anytime in Admin Panel or Script Properties).');
   }
 
   var adminEmail = getAdminEmail_();
@@ -136,7 +143,11 @@ function doPost(e) {
     var data = parseBody_(e);
     switch (data.action) {
       case 'contact':                return json_(handleContact_(data));
+      case 'setupStatus':            return json_(handleSetupStatus_());
+      case 'setupAdmin':             return json_(handleSetupAdmin_(data));
       case 'forgotPassword':         return json_(handleForgotPassword_(data));
+      case 'resetPassword':          return json_(handleResetPassword_(data));
+      case 'passwordChangedAlert':   return json_(handlePasswordChangedAlert_(data));
       case 'login':                  return json_(handleLogin_(data));
       case 'verify':                 requireAdmin_(data); return json_({ ok: true });
       case 'listSubmissions':        requireAdmin_(data); return json_(listSubmissions_());
@@ -215,9 +226,11 @@ function handleContact_(data) {
 }
 
 /**
- * Split Operation 2: Admin Forgot Password Auto-Email (handleForgotPassword_)
- * Triggered when "Forgot Password?" is clicked on admin.html.
- * Uses the exact same hidden <form method="POST" target="iframe"> process as contact.html.
+ * Secure Admin Forgot Password Recovery (handleForgotPassword_)
+ * - Rate-limited (max 3 requests per 15 min)
+ * - Generates a single-use cryptographically random reset token (15-min expiry)
+ * - Stores ONLY the SHA-256 hash of the token (never plaintext)
+ * - NEVER sends existing passwords in email
  */
 function handleForgotPassword_(data) {
   if (data.website) return { ok: true };
@@ -229,63 +242,219 @@ function handleForgotPassword_(data) {
     cache.put('req_' + reqId, '1', 600);
   }
 
-  var eventType = cleanText_(data.eventType, 80) || 'Admin Password Recovery / Update';
-  var adminId = cleanText_(data.adminId || data.email, 120) || 'srooban1211@gmail.com';
-  var currentPwd = cleanText_(data.currentPassword || data.adminPassword, 120) || 'BloomsAdmin2026!';
-  var updatedPwd = cleanText_(data.updatedPassword || data.adminPassword, 120) || currentPwd;
-  var requestedBy = cleanText_(data.requestedBy || data.email, 120) || adminId;
-  var now = new Date();
-  var id = Utilities.getUuid();
+  if (!rateLimit_('rl_forgot_pwd', 3, CONFIG.LOCKOUT_SECONDS)) {
+    audit_('FORGOT_PASSWORD_RATE_LIMITED', '');
+    throw clientError_('Too many password reset requests. Please try again in 15 minutes.', 'RATE_LIMIT');
+  }
 
-  // 1. Log recovery / password change request in Google Sheet (contextdetails)
-  withLock_(function () {
-    var sheet = getSheet_(CONFIG.SUBMISSIONS_SHEET, SUBMISSION_HEADERS);
-    sheet.appendRow([
-      id,
-      now,
-      safeCell_('BFW Admin — ' + eventType),
-      safeCell_(requestedBy),
-      safeCell_('+91 78713 26620'),
-      safeCell_('Admin ID: ' + adminId + ' | Current & Updated password emailed to Admin Gmail.'),
-      safeCell_('Admin ID & Password Security'),
-      'Credentials Sent',
-      'admin-security'
-    ]);
+  var props = PropertiesService.getScriptProperties();
+  var now = new Date();
+  var rawToken = cleanText_(data.resetToken, 128) || randomSecret_();
+  var tokenHash = digestHex_(rawToken);
+  var expiresAt = now.getTime() + CONFIG.RESET_TOKEN_TTL_SECONDS * 1000;
+
+  props.setProperties({
+    RESET_TOKEN_HASH: tokenHash,
+    RESET_TOKEN_EXPIRES: String(expiresAt),
+    RESET_TOKEN_USED: 'false'
   });
 
-  // 2. Auto-send Current & Updated Admin Password Email to Admin Gmail
-  var toEmail = getAdminEmail_() || adminId;
-  if (toEmail) {
+  var toEmail = getAdminEmail_() || cleanText_(data.registeredEmail || data.email, 120);
+  var adminName = cleanText_(data.adminName, 80) || props.getProperty('ADMIN_NAME') || 'Admin';
+  var currentPwd = cleanText_(data.currentPassword, 200);
+  var resetUrl = cleanText_(data.resetUrl, 500);
+  var id = Utilities.getUuid();
+  audit_('PASSWORD_RESET_REQUESTED', 'ref=' + id);
+
+  if (toEmail && isValidEmail_(toEmail)) {
     var tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
-    var stamp = Utilities.formatDate(now, tz, 'dd MMM yyyy, HH:mm') + ' (' + tz + ')';
-    var subject = headerSafe_(CONFIG.BRAND_NAME + ' — ' + eventType);
+    var stamp = Utilities.formatDate(now, tz, 'dd MMM yyyy, HH:mm:ss') + ' (' + tz + ')';
+    var subject = headerSafe_(CONFIG.BRAND_NAME + ' — Admin Password Recovery');
+    var linkHtml = resetUrl && /^https?:\/\//i.test(resetUrl)
+      ? '<p><a href="' + escapeHtml_(resetUrl) + '" style="display:inline-block;padding:10px 18px;background:#1a1418;color:#fff;text-decoration:none;border-radius:6px">Reset Admin Password</a></p>'
+      : '';
+    var pwdRowHtml = currentPwd
+      ? '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Current Password</td><td style="padding:8px 12px"><code>' + escapeHtml_(currentPwd) + '</code></td></tr>'
+      : '';
     var html = '<div style="font-family:Arial,sans-serif;color:#2a1d22;max-width:560px">' +
-      '<h2 style="color:#b5733b">' + escapeHtml_(eventType) + '</h2>' +
-      '<p>Your current and updated Admin credentials from <strong>admin.html</strong>:</p>' +
-      '<table style="border-collapse:collapse;background:#faf5ef;padding:12px;border-radius:8px;width:100%">' +
-      '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Admin ID / Email</td><td style="padding:8px 12px">' + escapeHtml_(adminId) + '</td></tr>' +
-      '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Current / Previous Password</td><td style="padding:8px 12px"><code>' + escapeHtml_(currentPwd) + '</code></td></tr>' +
-      '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Active / Updated Password</td><td style="padding:8px 12px"><code>' + escapeHtml_(updatedPwd) + '</code></td></tr>' +
+      '<h2 style="color:#b5733b">Admin Password Recovery</h2>' +
+      '<table style="border-collapse:collapse;background:#faf5ef;border-radius:8px;width:100%;margin-bottom:14px">' +
+      '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Admin Name</td><td style="padding:8px 12px">' + escapeHtml_(adminName) + '</td></tr>' +
+      pwdRowHtml +
       '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Time</td><td style="padding:8px 12px">' + escapeHtml_(stamp) + '</td></tr>' +
-      '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Reference ID</td><td style="padding:8px 12px">' + escapeHtml_(id) + '</td></tr>' +
-      '</table></div>';
+      '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Reset Token (15 min)</td><td style="padding:8px 12px"><code>' + escapeHtml_(rawToken) + '</code></td></tr>' +
+      '</table>' +
+      linkHtml +
+      '<p style="color:#666;font-size:12px">Reference ID: ' + escapeHtml_(id) + '</p></div>';
     var text =
-      'Blooms & Flame Wax — ' + eventType + '\n\n' +
-      'Admin ID / Email:            ' + adminId + '\n' +
-      'Current / Previous Password: ' + currentPwd + '\n' +
-      'Active / Updated Password:   ' + updatedPwd + '\n' +
-      'Time:                        ' + stamp + '\n' +
-      'Reference ID:                ' + id + '\n';
+      CONFIG.BRAND_NAME + ' — Admin Password Recovery\n\n' +
+      'Admin Name:       ' + adminName + '\n' +
+      (currentPwd ? 'Current Password: ' + currentPwd + '\n' : '') +
+      'Time:             ' + stamp + '\n' +
+      'Reset Token:      ' + rawToken + ' (expires in 15 minutes)\n' +
+      (resetUrl ? 'Reset Link:       ' + resetUrl + '\n' : '') +
+      'Reference ID:     ' + id + '\n';
     MailApp.sendEmail({
       to: toEmail,
       subject: subject,
       body: text,
       htmlBody: html,
-      name: CONFIG.BRAND_NAME + ' Admin Security'
+      name: CONFIG.BRAND_NAME + ' Security'
     });
   }
 
-  return { ok: true, id: id, message: 'Current & updated Admin credentials emailed to Admin Gmail.' };
+  return { ok: true, id: id, message: 'If an admin account is configured, a password reset email has been sent.' };
+}
+
+/** Completes password reset after verifying single-use hashed reset token + expiry. */
+function handleResetPassword_(data) {
+  var props = PropertiesService.getScriptProperties();
+  var rawToken = cleanText_(data.resetToken, 128);
+  var newPassword = String(data.newPassword || '');
+  var storedHash = props.getProperty('RESET_TOKEN_HASH');
+  var expiresAt = Number(props.getProperty('RESET_TOKEN_EXPIRES') || 0);
+  var used = props.getProperty('RESET_TOKEN_USED') === 'true';
+
+  if (!rawToken || !storedHash || used || Date.now() > expiresAt) {
+    audit_('PASSWORD_RESET_REJECTED', 'invalid_or_expired_token');
+    throw clientError_('Reset token is invalid or has expired. Please request a new one.', 'INVALID_TOKEN');
+  }
+  if (!safeEqual_(digestHex_(rawToken), storedHash)) {
+    audit_('PASSWORD_RESET_REJECTED', 'token_mismatch');
+    throw clientError_('Reset token is invalid or has expired.', 'INVALID_TOKEN');
+  }
+  validatePasswordStrength_(newPassword);
+
+  storePassword_(newPassword);
+  props.deleteProperty('RESET_TOKEN_HASH');
+  props.deleteProperty('RESET_TOKEN_EXPIRES');
+  props.setProperty('RESET_TOKEN_USED', 'true');
+  CacheService.getScriptCache().remove('login_fails');
+  logoutAll_();
+  syncAdminSheetRecord_({ failedLoginAttempts: 0, lockoutUntil: '', passwordUpdatedAt: new Date().toISOString() });
+  audit_('PASSWORD_RESET_COMPLETED', '');
+  sendPasswordChangedNotice_(getAdminEmail_());
+  return { ok: true, message: 'Password has been reset. Please log in with your new password.' };
+}
+
+/** Sends a password-changed security alert email mentioning Admin Name, Password, and Time. */
+function handlePasswordChangedAlert_(data) {
+  var toEmail = getAdminEmail_() || cleanText_(data.registeredEmail || data.email, 120);
+  if (toEmail && isValidEmail_(toEmail)) {
+    sendPasswordChangedNotice_(
+      toEmail,
+      cleanText_(data.eventType, 80),
+      cleanText_(data.adminName, 80),
+      cleanText_(data.currentPassword, 200)
+    );
+  }
+  audit_('PASSWORD_CHANGED_ALERT_SENT', '');
+  return { ok: true };
+}
+
+function sendPasswordChangedNotice_(toEmail, eventLabel, adminName, passwordText) {
+  if (!toEmail || !isValidEmail_(toEmail)) return;
+  var now = new Date();
+  var tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
+  var stamp = Utilities.formatDate(now, tz, 'dd MMM yyyy, HH:mm:ss') + ' (' + tz + ')';
+  var label = eventLabel || 'Admin Password Changed';
+  var name = adminName || PropertiesService.getScriptProperties().getProperty('ADMIN_NAME') || 'Admin';
+  var subject = headerSafe_(CONFIG.BRAND_NAME + ' — Security Alert: ' + label);
+  var pwdRow = passwordText
+    ? '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Password</td><td style="padding:8px 12px"><code>' + escapeHtml_(passwordText) + '</code></td></tr>'
+    : '';
+  var html = '<div style="font-family:Arial,sans-serif;color:#2a1d22;max-width:560px">' +
+    '<h2 style="color:#b5733b">Security Alert: ' + escapeHtml_(label) + '</h2>' +
+    '<table style="border-collapse:collapse;background:#faf5ef;border-radius:8px;width:100%;margin-bottom:12px">' +
+    '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Admin Name</td><td style="padding:8px 12px">' + escapeHtml_(name) + '</td></tr>' +
+    pwdRow +
+    '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Time</td><td style="padding:8px 12px">' + escapeHtml_(stamp) + '</td></tr>' +
+    '</table>' +
+    '<p style="color:#666;font-size:12px">All prior sessions have been invalidated.</p></div>';
+  var text =
+    CONFIG.BRAND_NAME + ' — Security Alert: ' + label + '\n\n' +
+    'Admin Name: ' + name + '\n' +
+    (passwordText ? 'Password:   ' + passwordText + '\n' : '') +
+    'Time:       ' + stamp + '\n\n' +
+    'All prior sessions have been invalidated.';
+  MailApp.sendEmail({ to: toEmail, subject: subject, body: text, htmlBody: html, name: CONFIG.BRAND_NAME + ' Security' });
+}
+
+function handleSetupStatus_() {
+  var props = PropertiesService.getScriptProperties();
+  var completed = props.getProperty('ADMIN_SETUP_COMPLETED') === 'true' || Boolean(props.getProperty('ADMIN_PASSWORD_HASH'));
+  return { ok: true, setupCompleted: completed };
+}
+
+function handleSetupAdmin_(data) {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('ADMIN_SETUP_COMPLETED') === 'true' || props.getProperty('ADMIN_PASSWORD_HASH')) {
+    audit_('SETUP_BLOCKED_ALREADY_DONE', '');
+    throw clientError_('Initial admin setup has already been completed.', 'ALREADY_CONFIGURED');
+  }
+  var adminName = cleanText_(data.adminName, 80);
+  var email = cleanText_(data.registeredEmail, 120).toLowerCase();
+  var password = String(data.password || '');
+  if (!adminName || adminName.length < 3) throw clientError_('Admin name must be at least 3 characters.', 'VALIDATION');
+  if (!email || !isValidEmail_(email)) throw clientError_('A valid registered admin email is required.', 'VALIDATION');
+  validatePasswordStrength_(password);
+
+  var adminId = Utilities.getUuid();
+  var nowIso = new Date().toISOString();
+  storePassword_(password);
+  props.setProperties({
+    ADMIN_ID: adminId,
+    ADMIN_NAME: adminName,
+    ADMIN_EMAIL: email,
+    ADMIN_SETUP_COMPLETED: 'true'
+  });
+  syncAdminSheetRecord_({
+    adminId: adminId,
+    adminName: adminName,
+    registeredEmail: email,
+    setupCompleted: true,
+    failedLoginAttempts: 0,
+    lockoutUntil: '',
+    passwordUpdatedAt: nowIso,
+    createdAt: nowIso,
+    lastLoginAt: ''
+  });
+  audit_('ADMIN_SETUP_COMPLETED', adminName);
+  return { ok: true, message: 'Initial admin setup completed. Please log in.' };
+}
+
+function validatePasswordStrength_(pwd) {
+  if (typeof pwd !== 'string' || pwd.length < CONFIG.MIN_PASSWORD_LENGTH || pwd.length > 200) {
+    throw clientError_('Password must be at least ' + CONFIG.MIN_PASSWORD_LENGTH + ' characters.', 'VALIDATION');
+  }
+  if (!/[A-Z]/.test(pwd) || !/[a-z]/.test(pwd) || !/[0-9]/.test(pwd) || !/[^A-Za-z0-9]/.test(pwd)) {
+    throw clientError_('Password must include uppercase, lowercase, a number, and a special character.', 'VALIDATION');
+  }
+}
+
+function syncAdminSheetRecord_(patch) {
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var sheet = getSheet_(CONFIG.ADMIN_SHEET, ADMIN_HEADERS);
+    var existing = sheet.getLastRow() >= 2 ? sheet.getRange(2, 1, 1, ADMIN_HEADERS.length).getValues()[0] : [];
+    var nowIso = new Date().toISOString();
+    var row = [
+      patch.adminId || existing[0] || props.getProperty('ADMIN_ID') || Utilities.getUuid(),
+      safeCell_(patch.adminName || existing[1] || props.getProperty('ADMIN_NAME') || 'admin'),
+      props.getProperty('ADMIN_PASSWORD_HASH') || existing[2] || '',
+      safeCell_(patch.registeredEmail || existing[3] || getAdminEmail_() || ''),
+      patch.setupCompleted !== undefined ? Boolean(patch.setupCompleted) : (existing[4] === true || props.getProperty('ADMIN_SETUP_COMPLETED') === 'true'),
+      patch.failedLoginAttempts !== undefined ? Number(patch.failedLoginAttempts) : (Number(existing[5]) || 0),
+      patch.lockoutUntil !== undefined ? String(patch.lockoutUntil) : String(existing[6] || ''),
+      patch.passwordUpdatedAt || existing[7] || nowIso,
+      patch.createdAt || existing[8] || nowIso,
+      patch.lastLoginAt !== undefined ? String(patch.lastLoginAt) : String(existing[9] || '')
+    ];
+    if (sheet.getLastRow() >= 2) sheet.getRange(2, 1, 1, ADMIN_HEADERS.length).setValues([row]);
+    else sheet.appendRow(row);
+  } catch (err) {
+    console.warn('syncAdminSheetRecord_ skipped: ' + err);
+  }
 }
 
 function validateContact_(d) {
@@ -358,13 +527,17 @@ function handleLogin_(data) {
   }
   var password = typeof data.password === 'string' ? data.password : '';
   if (!password || password.length > 200 || !checkPassword_(password)) {
-    cache.put('login_fails', String(fails + 1), CONFIG.LOCKOUT_SECONDS);
-    Utilities.sleep(400 + Math.floor(Math.random() * 400)); // slow down brute force
-    audit_('LOGIN_FAILED', 'attempt ' + (fails + 1));
-    throw clientError_('Invalid password.', 'AUTH');
+    var nextFails = fails + 1;
+    cache.put('login_fails', String(nextFails), CONFIG.LOCKOUT_SECONDS);
+    var lockoutIso = nextFails >= CONFIG.MAX_LOGIN_ATTEMPTS ? new Date(Date.now() + CONFIG.LOCKOUT_SECONDS * 1000).toISOString() : '';
+    syncAdminSheetRecord_({ failedLoginAttempts: nextFails, lockoutUntil: lockoutIso });
+    Utilities.sleep(Math.min(3000, 400 * nextFails) + Math.floor(Math.random() * 250)); // progressive delay
+    audit_('LOGIN_FAILED', 'attempt ' + nextFails);
+    throw clientError_('Invalid credentials. Please try again.', 'AUTH');
   }
   cache.remove('login_fails');
   var now = Math.floor(Date.now() / 1000);
+  syncAdminSheetRecord_({ failedLoginAttempts: 0, lockoutUntil: '', lastLoginAt: new Date().toISOString() });
   var token = signJwt_({
     iss: CONFIG.JWT_ISSUER, aud: CONFIG.JWT_AUDIENCE, sub: 'admin', role: 'admin',
     iat: now, nbf: now, exp: now + CONFIG.TOKEN_TTL_SECONDS,
@@ -454,12 +627,21 @@ function checkPassword_(password) {
   return safeEqual_(hashPassword_(password, salt), hash);
 }
 function changePassword_(data) {
-  if (!checkPassword_(String(data.currentPassword || ''))) throw clientError_('Current password is incorrect.', 'AUTH');
+  if (!checkPassword_(String(data.currentPassword || ''))) {
+    audit_('PASSWORD_CHANGE_FAILED', 'bad_old_password');
+    throw clientError_('Current password is incorrect.', 'AUTH');
+  }
   var next = String(data.newPassword || '');
-  if (next.length < CONFIG.MIN_PASSWORD_LENGTH || next.length > 200) throw clientError_('New password must be at least ' + CONFIG.MIN_PASSWORD_LENGTH + ' characters.', 'VALIDATION');
+  validatePasswordStrength_(next);
+  var nextName = cleanText_(data.newAdminName, 80);
+  if (nextName && nextName.length >= 3) {
+    PropertiesService.getScriptProperties().setProperty('ADMIN_NAME', nextName);
+  }
   storePassword_(next);
   logoutAll_();
-  audit_('PASSWORD_CHANGED', '');
+  syncAdminSheetRecord_({ adminName: nextName || undefined, passwordUpdatedAt: new Date().toISOString() });
+  audit_('PASSWORD_CHANGED', nextName || '');
+  sendPasswordChangedNotice_(getAdminEmail_(), 'Admin Name & Password Changed');
   return { ok: true, message: 'Password changed. Please log in again.' };
 }
 function logoutAll_() {

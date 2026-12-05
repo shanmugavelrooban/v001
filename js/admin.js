@@ -13,28 +13,11 @@
   "use strict";
   var SEC = window.BFW_SEC;
   var CFG = window.BFW_CONFIG;
+  var AUTH_LIB = window.BFW_ADMIN_AUTH;
+  var auth = AUTH_LIB.createAuthService();
   var CATS = Object.assign({}, window.BFW_CATEGORIES || {});
   var TOKEN_KEY = "bfw_admin_jws";
-  var LOCAL_SECRET_KEY = "bfw_local_jws_secret";
-  var ADMIN_ID_KEY = "bfw_admin_custom_id";
-  var ADMIN_PWD_KEY = "bfw_admin_custom_pwd";
-  var PREV_PWD_KEY = "bfw_admin_prev_pwd";
-  var REMEMBER_ID_KEY = "bfw_admin_remember_id";
   var ENQUIRIES_KEY = "bfw_enquiries_v1";
-  var SITE_IMAGES_KEY = "bfw_site_images_v1";
-
-  var SITE_IMAGE_SLOTS = [
-    { key: "site-logo", title: "Brand Logo (Header, Footer & Admin)", def: "assets/images/logo-bfw.png" },
-    { key: "cat-floral", title: "Home Category 1 — Floral Blooms", def: "assets/images/products/tulip-bouquet.jpg" },
-    { key: "cat-love", title: "Home Category 2 — Love & Gifting", def: "assets/images/products/holding-hands-heart.jpg" },
-    { key: "cat-sculpted", title: "Home Category 3 — Sculpted Bubbles", def: "assets/images/products/peach-bubble-sphere.jpg" },
-    { key: "cat-festive", title: "Home Category 4 — Festive Diyas", def: "assets/images/products/festive-diya-gift-box.jpg" },
-    { key: "about-story-1", title: "About Page — Story Image 1", def: "assets/images/products/rose-in-hands-pillar.jpg" },
-    { key: "about-story-2", title: "About Page — Story Image 2", def: "assets/images/products/peony-heart.jpg" }
-  ];
-
-  var DEFAULT_ADMIN_IDS = ["srooban58@gmail.com", "srooban1211@gmail.com", "hello@bloomsflamewax.in", "admin"];
-  var DEFAULT_ADMIN_PWD = "BloomsAdmin2026!";
 
   var state = {
     token: sessionStorage.getItem(TOKEN_KEY) || "",
@@ -71,6 +54,9 @@
   }
 
   function signLocalJws(claims) {
+    if (PQC && typeof PQC.signPqcJws === "function") {
+      return PQC.signPqcJws(claims, getLocalSecret());
+    }
     var header = b64urlEncodeString(JSON.stringify({ alg: "HS256", typ: "JWT" }));
     var payload = b64urlEncodeString(JSON.stringify(claims));
     var signingInput = header + "." + payload;
@@ -88,7 +74,7 @@
     try {
       var header = JSON.parse(b64urlDecodeString(parts[0]));
       var claims = JSON.parse(b64urlDecodeString(parts[1]));
-      if (!header || header.alg !== "HS256" || header.typ !== "JWT") return null;
+      if (!header || (header.alg !== "HS512" && header.alg !== "HS256") || header.typ !== "JWT") return null;
       if (!claims || typeof claims.exp !== "number" || claims.exp * 1000 <= Date.now()) return null;
       return { header: header, claims: claims };
     } catch (e) {
@@ -171,43 +157,7 @@
     return sendViaContactProcess(url, payload, CFG.REQUEST_TIMEOUT_MS);
   }
 
-  function hasAdminCredentialsSet() {
-    var customId = (localStorage.getItem(ADMIN_ID_KEY) || "").trim();
-    var customPwd = (localStorage.getItem(ADMIN_PWD_KEY) || "").trim();
-    return Boolean(customId && customPwd);
-  }
-
-  function isValidAdminId(inputId) {
-    var clean = String(inputId || "").trim().toLowerCase();
-    if (!clean) return false;
-    var customId = (localStorage.getItem(ADMIN_ID_KEY) || "").trim().toLowerCase();
-    if (customId) {
-      return clean === customId;
-    }
-    return DEFAULT_ADMIN_IDS.indexOf(clean) !== -1;
-  }
-
-  function isValidAdminPassword(inputPwd) {
-    var pwd = String(inputPwd || "").trim();
-    if (!pwd) return false;
-    var customPwd = (localStorage.getItem(ADMIN_PWD_KEY) || "").trim();
-    if (customPwd) {
-      return pwd === customPwd;
-    }
-    return pwd === DEFAULT_ADMIN_PWD;
-  }
-
-  function getActiveAdminId() {
-    return (localStorage.getItem(ADMIN_ID_KEY) || "srooban1211@gmail.com").trim();
-  }
-
-  function getActiveAdminPassword() {
-    return localStorage.getItem(ADMIN_PWD_KEY) || DEFAULT_ADMIN_PWD;
-  }
-
-  function getPreviousAdminPassword() {
-    return localStorage.getItem(PREV_PWD_KEY) || DEFAULT_ADMIN_PWD;
-  }
+  /* Legacy PQC/plaintext helpers replaced by standard Web Crypto BFW_ADMIN_AUTH (js/admin-auth.js) */
 
   function categoryDisplayLabel(cat) {
     var raw = String(cat || "").trim();
@@ -256,6 +206,9 @@
   }
 
   document.addEventListener("DOMContentLoaded", function () {
+    var setupView = document.getElementById("setup-view");
+    var setupForm = document.getElementById("setup-form");
+    var setupStatus = document.getElementById("setup-status");
     var loginView = document.getElementById("login-view");
     var dashView = document.getElementById("dashboard-view");
     var logoutBtn = document.getElementById("logout-btn");
@@ -267,9 +220,7 @@
     var adminIdInput = document.getElementById("admin-id");
     var adminPwdInput = document.getElementById("admin-password");
     var togglePwdBtn = document.getElementById("toggle-pwd-btn");
-    var rememberChk = document.getElementById("remember-admin");
     var forgotPwdBtn = document.getElementById("forgot-pwd-btn");
-    var tabForgotPwdBtn = document.getElementById("tab-forgot-pwd-btn");
     var newAdminIdInput = document.getElementById("new-admin-id");
     var newProductBtn = document.getElementById("new-product-btn");
     var categoryDatalist = document.getElementById("category-options");
@@ -306,6 +257,17 @@
       el.textContent = msg;
     }
 
+    function showBoxLoading(el) {
+      if (!el) return;
+      el.className = "form-status form-status--info is-visible";
+      var bar = SEC.el("div", { class: "admin-loading-wrap", "aria-label": "Loading" }, [
+        SEC.el("div", { class: "admin-loading-bar" }, [
+          SEC.el("span", { class: "admin-loading-bar__fill" })
+        ])
+      ]);
+      el.replaceChildren(bar);
+    }
+
     function showStatus(type, msg) {
       showBoxStatus(loginStatus, type, msg);
     }
@@ -316,189 +278,221 @@
       else sessionStorage.removeItem(TOKEN_KEY);
     }
 
-    function showDashboard() {
-      var parsed = decodeJwsClaims(state.token);
-      if (!parsed) { showLogin(); return; }
+    function showSetupView() {
+      if (auth.isSetupCompleted()) { showLogin(); return; }
+      if (setupView) setupView.hidden = false;
       loginView.hidden = true;
-      dashView.hidden = false;
-      loadAdminData();
+      dashView.hidden = true;
     }
 
-    function showLogin(msg) {
+    function showDashboard() {
+      auth.getCurrentSession().then(function (session) {
+        if (!session) { showLogin(); return; }
+        if (setupView) setupView.hidden = true;
+        loginView.hidden = true;
+        dashView.hidden = false;
+        loadAdminData();
+      });
+    }
+
+    function showLogin(msg, msgType) {
+      auth.logout();
       setToken("");
+      if (setupView) setupView.hidden = true;
       dashView.hidden = true;
       loginView.hidden = false;
       if (adminIdInput) adminIdInput.value = "";
       if (adminPwdInput) adminPwdInput.value = "";
-      if (msg) showStatus("error", msg);
+      if (msg) showStatus(msgType || "error", msg);
     }
 
-    /* ---------- Shared One-Time Verified Flow: Auto-Send Current & Updated Password to Admin Gmail ---------- */
-    function showForgotUrlSetupBox(targetStatusEl, retryCallback) {
-      if (!targetStatusEl) return;
-      targetStatusEl.className = "form-status form-status--info is-visible";
-      var input = SEC.el("input", {
-        type: "url",
-        placeholder: "https://script.google.com/macros/s/AKfycb.../exec",
-        value: CFG.APPS_SCRIPT_WEB_APP_URL || ""
-      });
-      var saveBtn = SEC.el("button", {
-        type: "button",
-        class: "btn btn--primary btn--small",
-        text: "Save URL & Send Recovery Email Now",
-        onclick: function () {
-          var u = (input.value || "").trim();
-          if (window.BFW_SET_API_URL) window.BFW_SET_API_URL(u);
-          if (!window.BFW_API_READY()) {
-            showBoxStatus(targetStatusEl, "error", "Please paste a valid Google Apps Script /exec URL (or Deployment ID starting with AKfycb...).");
-            return;
-          }
-          if (typeof retryCallback === "function") retryCallback();
-        }
-      });
-      var box = SEC.el("div", { class: "form" }, [
-        SEC.el("p", { text: "Paste your Google Apps Script /exec URL below once (or on Line 12 of js/config.js):" }),
-        SEC.el("div", { class: "field" }, [input]),
-        saveBtn
-      ]);
-      targetStatusEl.replaceChildren(box);
-      input.focus();
-    }
-
-    function sendCredentialsToAdminGmail(opts) {
-      liveApi = refreshApiStatus();
-      var targetStatusEl = opts.statusEl || loginStatus;
-      var triggerBtn = opts.button || null;
-
-      if (!window.BFW_API_READY()) {
-        showForgotUrlSetupBox(targetStatusEl, function () {
-          sendCredentialsToAdminGmail(opts);
-        });
-        return Promise.resolve({ ok: false });
+    /* ---------- Email Dispatch Helpers (Includes Admin Name, Password & Time) ---------- */
+    function sendResetTokenEmail(resetData) {
+      if (!window.BFW_API_READY || !window.BFW_API_READY()) {
+        return Promise.resolve({ ok: false, offline: true });
       }
-
-      var adminId = opts.adminId || getActiveAdminId();
-      var currentPwd = opts.currentPassword || getPreviousAdminPassword();
-      var updatedPwd = opts.updatedPassword || getActiveAdminPassword();
-      var eventType = opts.eventType || "Forgot Password Recovery";
-      var reqId = "cred_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
-
-      if (triggerBtn) triggerBtn.disabled = true;
-      showBoxStatus(targetStatusEl, "info", "Auto-sending current & updated password details to Admin Gmail…");
-
+      var reqId = "rst_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
+      var resetUrl = window.location.origin + window.location.pathname + "?resetToken=" + encodeURIComponent(resetData.rawToken);
       var payload = {
         action: "forgotPassword",
         clientReqId: reqId,
-        eventType: eventType,
-        adminId: adminId,
-        currentPassword: currentPwd,
-        updatedPassword: updatedPwd,
-        adminPassword: updatedPwd,
-        requestedBy: adminId,
-        // Compatible with both split Operation 2 and Operation 1 in Code.gs
-        name: "BFW Admin — " + eventType,
-        phone: "+91 78713 26620",
-        email: adminId,
-        product: "Admin ID & Password Security",
-        message:
-          "Event: " + eventType + "\n" +
-          "Admin ID / Email: " + adminId + "\n" +
-          "Current / Previous Password: " + currentPwd + "\n" +
-          "Active / Updated Password: " + updatedPwd + "\n" +
-          "Time: " + new Date().toLocaleString(),
-        website: "",
-        page: "admin-security"
+        registeredEmail: resetData.registeredEmail,
+        adminName: resetData.adminName || "",
+        currentPassword: resetData.currentPassword || "",
+        sentAt: new Date().toLocaleString(),
+        resetToken: resetData.rawToken,
+        resetUrl: resetUrl,
+        website: ""
       };
-
       return sendViaContactProcess(CFG.APPS_SCRIPT_WEB_APP_URL, payload, CFG.REQUEST_TIMEOUT_MS)
-        .then(function () {
-          showBoxStatus(targetStatusEl, "success", opts.successMessage || "Current & updated password details have been auto-sent to your Admin Gmail!");
-          toast("Credentials email sent to Admin Gmail.");
-          return { ok: true };
-        })
-        .catch(function () {
-          showBoxStatus(targetStatusEl, "error", "Could not reach Google Apps Script. Please check your connection and try again.");
-          return { ok: false };
-        })
-        .finally(function () {
-          if (triggerBtn) triggerBtn.disabled = false;
-        });
+        .then(function () { return { ok: true }; })
+        .catch(function () { return { ok: false }; });
     }
 
-    /* ---------- Main Sign-In Page ONLY: Forgot Password? Auto-Sends Updated Email ID & Password to Admin Gmail ---------- */
-    if (forgotPwdBtn) {
-      forgotPwdBtn.addEventListener("click", function () {
-        var typedId = SEC.cleanText((adminIdInput && adminIdInput.value) || getActiveAdminId(), 120);
-        sendCredentialsToAdminGmail({
-          eventType: "Forgot Password Request (Main Sign In Page)",
-          adminId: getActiveAdminId(),
-          currentPassword: getPreviousAdminPassword(),
-          updatedPassword: getActiveAdminPassword(),
-          requestedBy: typedId || getActiveAdminId(),
-          statusEl: loginStatus,
-          button: forgotPwdBtn,
-          successMessage: "Your updated Admin Email ID & Password have been auto-sent to your Admin Gmail!"
+    function sendPasswordChangedEmail(registeredEmail, eventType, adminName, passwordText) {
+      if (!window.BFW_API_READY || !window.BFW_API_READY()) return Promise.resolve({ ok: false });
+      return sendViaContactProcess(CFG.APPS_SCRIPT_WEB_APP_URL, {
+        action: "passwordChangedAlert",
+        registeredEmail: registeredEmail || "",
+        adminName: adminName || "",
+        currentPassword: passwordText || "",
+        sentAt: new Date().toLocaleString(),
+        eventType: eventType || "Admin Password Changed"
+      }, CFG.REQUEST_TIMEOUT_MS).catch(function () { return { ok: false }; });
+    }
+
+    /* ---------- 1. First-Time Admin Setup Form (One-Time Only) ---------- */
+    if (setupForm) {
+      setupForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var btn = setupForm.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        showBoxLoading(setupStatus);
+
+        auth.completeInitialSetup({
+          adminName: setupForm.adminName ? setupForm.adminName.value : "",
+          registeredEmail: setupForm.registeredEmail ? setupForm.registeredEmail.value : "",
+          password: setupForm.password ? setupForm.password.value : "",
+          confirmPassword: setupForm.confirmPassword ? setupForm.confirmPassword.value : ""
+        }).then(function (res) {
+          if (!res.ok) {
+            showBoxStatus(setupStatus, "error", res.error);
+            return;
+          }
+          var setupName = setupForm.adminName.value.trim();
+          var setupEmail = setupForm.registeredEmail.value.trim().toLowerCase();
+          var setupPwd = setupForm.password.value;
+          if (window.BFW_API_READY && window.BFW_API_READY()) {
+            sendViaContactProcess(CFG.APPS_SCRIPT_WEB_APP_URL, {
+              action: "setupAdmin",
+              adminName: setupName,
+              registeredEmail: setupEmail,
+              password: setupPwd
+            }, CFG.REQUEST_TIMEOUT_MS).catch(function () {});
+            sendPasswordChangedEmail(setupEmail, "Initial Admin Account Setup", setupName, setupPwd);
+          }
+          setupForm.reset();
+          showBoxStatus(setupStatus, "success", "Successful!");
+          toast("Successful!");
+          setTimeout(function () {
+            showLogin("Successful!", "success");
+          }, 550);
+        }).finally(function () {
+          if (btn) btn.disabled = false;
         });
       });
     }
 
-    /* ---------- Sign In (Strict Verification: Email/Name & Password Must Match Exactly) ---------- */
+    /* ---------- 4. Forgot Password (ONLY on Admin Login Page — Single-Use Expiring Reset Token) ---------- */
+    var forgotResetBox = document.getElementById("forgot-reset-box");
+    var resetTokenInput = document.getElementById("reset-token-input");
+    var resetAdminPwdInput = document.getElementById("reset-admin-pwd");
+    var resetAdminConfirmInput = document.getElementById("reset-admin-confirm");
+    var applyResetBtn = document.getElementById("apply-reset-btn");
+    var cancelResetBtn = document.getElementById("cancel-reset-btn");
+    var resetPwdStatus = document.getElementById("reset-pwd-status");
+
+    if (forgotPwdBtn) {
+      forgotPwdBtn.addEventListener("click", function () {
+        forgotPwdBtn.disabled = true;
+        showBoxLoading(loginStatus);
+
+        auth.requestPasswordReset().then(function (res) {
+          if (!res.ok) {
+            showStatus("error", res.error);
+            return;
+          }
+          return sendResetTokenEmail(res, loginStatus, forgotPwdBtn).then(function () {
+            if (forgotResetBox) forgotResetBox.hidden = false;
+            showStatus("success", "Successful!");
+            toast("Successful!");
+            if (resetTokenInput) resetTokenInput.focus();
+          });
+        }).finally(function () {
+          forgotPwdBtn.disabled = false;
+        });
+      });
+    }
+
+    if (cancelResetBtn && forgotResetBox) {
+      cancelResetBtn.addEventListener("click", function () {
+        forgotResetBox.hidden = true;
+        if (resetTokenInput) resetTokenInput.value = "";
+        if (resetAdminPwdInput) resetAdminPwdInput.value = "";
+        if (resetAdminConfirmInput) resetAdminConfirmInput.value = "";
+      });
+    }
+
+    if (applyResetBtn) {
+      applyResetBtn.addEventListener("click", function () {
+        applyResetBtn.disabled = true;
+        showBoxLoading(resetPwdStatus);
+
+        auth.completePasswordReset({
+          resetToken: resetTokenInput ? resetTokenInput.value : "",
+          newPassword: resetAdminPwdInput ? resetAdminPwdInput.value : "",
+          confirmPassword: resetAdminConfirmInput ? resetAdminConfirmInput.value : ""
+        }).then(function (res) {
+          if (!res.ok) {
+            showBoxStatus(resetPwdStatus, "error", res.error);
+            return;
+          }
+          var newResetPwd = resetAdminPwdInput ? resetAdminPwdInput.value : "";
+          return sendPasswordChangedEmail(res.registeredEmail, "Admin Password Reset Completed", res.adminName, newResetPwd).then(function () {
+            if (resetTokenInput) resetTokenInput.value = "";
+            if (resetAdminPwdInput) resetAdminPwdInput.value = "";
+            if (resetAdminConfirmInput) resetAdminConfirmInput.value = "";
+            if (forgotResetBox) forgotResetBox.hidden = true;
+            showStatus("success", "Successful!");
+            toast("Successful!");
+          });
+        }).finally(function () {
+          applyResetBtn.disabled = false;
+        });
+      });
+    }
+
+    /* ---------- 2. Admin Login (PBKDF2-HMAC-SHA-512 Hash Verification + 5-Attempt 15-Min Lockout) ---------- */
     loginForm.addEventListener("submit", function (e) {
       e.preventDefault();
       liveApi = refreshApiStatus();
 
       var enteredId = (adminIdInput ? adminIdInput.value : "").trim();
-      var pwd = (adminPwdInput ? adminPwdInput.value : "").trim();
+      var pwd = (adminPwdInput ? adminPwdInput.value : "");
+      var submitBtn = loginForm.querySelector('button[type="submit"]');
 
-      if (!enteredId) {
-        showStatus("error", "Please enter your Admin Email or Name.");
-        if (adminIdInput) adminIdInput.focus();
+      if (!enteredId || !pwd) {
+        showStatus("error", "Invalid credentials. Please try again.");
         return;
       }
 
-      if (!pwd) {
-        showStatus("error", "Please enter your Admin Password.");
-        if (adminPwdInput) adminPwdInput.focus();
-        return;
-      }
+      if (submitBtn) submitBtn.disabled = true;
+      showBoxLoading(loginStatus);
 
-      var idMatched = isValidAdminId(enteredId);
-      var pwdMatched = isValidAdminPassword(pwd);
-
-      if (!idMatched || !pwdMatched) {
-        showStatus("error", "Invalid Admin Email/Name or Password. Credentials do not match.");
-        if (!idMatched && adminIdInput) adminIdInput.focus();
-        else if (adminPwdInput) adminPwdInput.focus();
-        return;
-      }
-
-      try { localStorage.removeItem(REMEMBER_ID_KEY); } catch (err2) { /* ignore */ }
-
-      var now = Math.floor(Date.now() / 1000);
-      signLocalJws({
-        iss: "bfw-apps-script",
-        aud: "bfw-admin",
-        sub: enteredId.toLowerCase(),
-        role: "admin",
-        iat: now,
-        nbf: now,
-        exp: now + 7200,
-        ver: 1
-      }).then(function (tok) {
+      auth.login({ adminName: enteredId, password: pwd }).then(function (res) {
+        if (!res.ok) {
+          showStatus("error", res.error);
+          if (adminPwdInput) adminPwdInput.value = "";
+          return;
+        }
         if (adminPwdInput) adminPwdInput.value = "";
+        if (forgotResetBox) forgotResetBox.hidden = true;
         loginStatus.className = "form-status";
-        setToken(tok);
+        setToken(res.token);
         showDashboard();
+      }).finally(function () {
+        if (submitBtn) submitBtn.disabled = false;
       });
     });
 
-    logoutBtn.addEventListener("click", function () { showLogin(); toast("Signed out."); });
+    logoutBtn.addEventListener("click", function () { showLogin("Signed out.", "info"); toast("Signed out."); });
     if (loginLogoutBtn) {
       loginLogoutBtn.addEventListener("click", function () {
+        auth.logout();
         setToken("");
         if (adminIdInput) adminIdInput.value = "";
         if (adminPwdInput) adminPwdInput.value = "";
-        showStatus("info", "Session cleared and logged out.");
+        showStatus("info", "Session cleared.");
         toast("Logged out.");
       });
     }
@@ -598,11 +592,41 @@
       renderSubmissions();
     }
 
-    /* ---------- Render Products (1–3 Images + Editable Offer + Custom Category) ---------- */
+    /* ---------- Render Products (1–3 Images + Editable Offer + Custom Category + Modal) ---------- */
     var prodTbody = document.getElementById("products-tbody");
     var prodForm = document.getElementById("product-form");
+    var productModal = document.getElementById("product-modal");
+    var closeProductModalBtn = document.getElementById("close-product-modal-btn");
+    var cancelProductModalBtn = document.getElementById("cancel-product-modal-btn");
+
+    function openProductModal() {
+      if (!productModal) return;
+      productModal.hidden = false;
+      document.body.style.overflow = "hidden";
+      setTimeout(function () { if (prodForm && prodForm.name) prodForm.name.focus(); }, 60);
+    }
+
+    function closeProductModal() {
+      if (!productModal) return;
+      productModal.hidden = true;
+      document.body.style.overflow = "";
+    }
+
+    if (closeProductModalBtn) closeProductModalBtn.addEventListener("click", closeProductModal);
+    if (cancelProductModalBtn) cancelProductModalBtn.addEventListener("click", closeProductModal);
+    if (productModal) {
+      productModal.addEventListener("click", function (ev) {
+        if (ev.target === productModal) closeProductModal();
+      });
+    }
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape" && productModal && !productModal.hidden) closeProductModal();
+    });
+
+    var editingOriginalId = "";
 
     function fillProductForm(p) {
+      editingOriginalId = p.id || "";
       prodForm.id.value = p.id || "";
       prodForm.name.value = p.name || "";
       prodForm.category.value = p.categoryLabel || categoryDisplayLabel(p.category);
@@ -617,12 +641,11 @@
       prodForm.visible.checked = p.visible !== false;
       if (prodForm.featured) prodForm.featured.checked = p.featured !== false;
       document.getElementById("product-form-title").textContent = "Edit Product: " + p.name;
-      var cardEl = document.getElementById("product-form-card");
-      if (cardEl && cardEl.scrollIntoView) cardEl.scrollIntoView({ behavior: "smooth", block: "start" });
-      prodForm.name.focus();
+      openProductModal();
     }
 
     function resetProductForm() {
+      editingOriginalId = "";
       prodForm.reset();
       prodForm.visible.checked = true;
       if (prodForm.featured) prodForm.featured.checked = true;
@@ -633,10 +656,7 @@
     if (newProductBtn) {
       newProductBtn.addEventListener("click", function () {
         resetProductForm();
-        var cardEl = document.getElementById("product-form-card");
-        if (cardEl && cardEl.scrollIntoView) cardEl.scrollIntoView({ behavior: "smooth", block: "start" });
-        prodForm.name.focus();
-        toast("Ready to add a new product (Image 1 required, Image 2 & 3 optional).");
+        openProductModal();
       });
     }
 
@@ -729,13 +749,16 @@
       };
       if (!product.description) { toast("Please enter a description."); prodForm.description.focus(); return; }
 
-      var idx = state.products.findIndex(function (x) { return x.id === product.id; });
+      var idx = editingOriginalId
+        ? state.products.findIndex(function (x) { return x.id === editingOriginalId; })
+        : state.products.findIndex(function (x) { return x.id === product.id; });
       if (idx >= 0) state.products[idx] = product;
       else state.products.push(product);
       saveLocalProducts(state.products);
       syncCategoryDatalist();
       resetProductForm();
       renderProducts();
+      closeProductModal();
       if (liveApi) apiPost({ action: "saveProduct", product: product });
       toast("Product saved with " + [product.image, product.image2, product.image3].filter(Boolean).length + " image(s).");
     });
@@ -747,16 +770,6 @@
       if (liveApi) apiPost({ action: "deleteProduct", id: id });
       toast("Product removed.");
     }
-
-    document.getElementById("seed-products-btn").addEventListener("click", function () {
-      var defaults = (window.BFW_PRODUCTS || []).map(function (p) { return Object.assign({}, p); });
-      state.products = defaults;
-      saveLocalProducts(defaults);
-      syncCategoryDatalist();
-      renderProducts();
-      if (liveApi) apiPost({ action: "importProducts", products: defaults });
-      toast("Reset to all 16 studio PNG products.");
-    });
 
     /* ---------- Render Submissions / WhatsApp Requirement Notifications (Click to Read -> Decreases Counter) ---------- */
     var subTbody = document.getElementById("submissions-tbody");
@@ -775,6 +788,7 @@
         tabNotifBadge.textContent = String(unreadCount);
         tabNotifBadge.hidden = unreadCount === 0;
       }
+      window.dispatchEvent(new CustomEvent("bfw:admin-notif-synced"));
     }
 
     function markSubmissionAsRead(s) {
@@ -915,79 +929,107 @@
         state.submissions.map(function (s) { return [s.id, s.submittedAt, s.name, s.email, s.phone, s.product, s.status, s.message]; }));
     });
 
-    /* ---------- Admin ID & Password Change Tab: Only Name & Password Shown -> Requires Authentication Approval Next Time ---------- */
+    /* ---------- 3. Change Admin Name & Password (ALWAYS Requires Current/Old Password + Re-Login) ---------- */
     document.getElementById("password-form").addEventListener("submit", function (e) {
       e.preventDefault();
       var form = e.currentTarget;
-      var nextId = (form.newAdminId ? form.newAdminId.value : "").trim();
-      var nextPwd = (form.newPassword ? form.newPassword.value : "").trim();
-      var activePwd = getActiveAdminPassword();
+      var submitBtn = form.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
+      showBoxLoading(pwdChangeStatus);
 
-      if (!nextId || nextId.length < 2) {
-        showBoxStatus(pwdChangeStatus, "error", "Please enter an Admin Name.");
-        if (form.newAdminId) form.newAdminId.focus();
-        return;
-      }
-      if (!nextPwd || nextPwd.length < 4) {
-        showBoxStatus(pwdChangeStatus, "error", "Please enter a Password (at least 4 characters).");
-        if (form.newPassword) form.newPassword.focus();
-        return;
-      }
-
-      // Save Admin Name & Password so every future visit requires authentication approval with this exact Name & Password
-      localStorage.setItem(PREV_PWD_KEY, activePwd);
-      localStorage.setItem(ADMIN_ID_KEY, nextId);
-      localStorage.setItem(ADMIN_PWD_KEY, nextPwd);
-      localStorage.removeItem(REMEMBER_ID_KEY);
-      form.reset();
-
-      showBoxStatus(pwdChangeStatus, "success", "Name & Password saved! Authentication approval with Name \"" + nextId + "\" and your Password is now enabled whenever you open the Admin Panel.");
-      toast("Admin Name & Password set for authentication.");
+      var nextPwdPlain = form.newPassword ? form.newPassword.value : "";
+      auth.changeCredentials({
+        currentPassword: form.currentPassword ? form.currentPassword.value : "",
+        newAdminName: form.newAdminId ? form.newAdminId.value : "",
+        newPassword: nextPwdPlain,
+        confirmPassword: form.confirmNewPassword ? form.confirmNewPassword.value : "",
+        csrfToken: auth.getCsrfToken()
+      }).then(function (res) {
+        if (!res.ok) {
+          showBoxStatus(pwdChangeStatus, "error", res.error);
+          return;
+        }
+        form.reset();
+        return sendPasswordChangedEmail(res.registeredEmail, "Admin Name & Password Changed", res.adminName, nextPwdPlain).then(function () {
+          showBoxStatus(pwdChangeStatus, "success", "Successful!");
+          toast("Successful!");
+          setTimeout(function () {
+            showLogin("Successful!", "success");
+          }, 700);
+        });
+      }).finally(function () {
+        if (submitBtn) submitBtn.disabled = false;
+      });
     });
 
-    /* ---------- Task 3: Auto-Stop Side Video When Screen Size Decreases & Play When Increased ---------- */
-    var sideVideo = document.querySelector(".auth-split__video");
+    /* ---------- Santa AI Chatbot ON / OFF Admin Control ---------- */
+    var SANTA_BOT_KEY = "bfw_santa_bot_enabled";
+    var santaToggle = document.getElementById("santa-bot-toggle");
+    var santaStateLabel = document.getElementById("santa-bot-state-label");
+
+    function syncSantaToggleUI() {
+      var enabled = localStorage.getItem(SANTA_BOT_KEY) !== "false";
+      if (santaToggle) santaToggle.checked = enabled;
+      if (santaStateLabel) santaStateLabel.textContent = enabled ? "ON" : "OFF";
+    }
+    syncSantaToggleUI();
+
+    if (santaToggle) {
+      santaToggle.addEventListener("change", function () {
+        var enabled = Boolean(santaToggle.checked);
+        localStorage.setItem(SANTA_BOT_KEY, enabled ? "true" : "false");
+        if (santaStateLabel) santaStateLabel.textContent = enabled ? "ON" : "OFF";
+        window.dispatchEvent(new CustomEvent("bfw:santa-toggle", { detail: { enabled: enabled } }));
+        toast("Santa AI Chatbot turned " + (enabled ? "ON" : "OFF") + ".");
+      });
+    }
+
+    window.addEventListener("storage", function (e) {
+      if (e.key === SANTA_BOT_KEY) syncSantaToggleUI();
+    });
+
+    /* ---------- Auto-Stop Side Video When Screen Size Decreases & Play When Increased ---------- */
+    var sideVideos = Array.prototype.slice.call(document.querySelectorAll(".auth-split__video"));
     var mqSmall = window.matchMedia("(max-width: 900px)");
     function syncSideVideoByScreenSize() {
-      if (!sideVideo) return;
-      if (mqSmall.matches) {
-        try { sideVideo.pause(); } catch (e) { /* ignore */ }
-      } else if (!loginView.hidden) {
-        var p = sideVideo.play();
-        if (p && p.catch) p.catch(function () {});
-      }
+      sideVideos.forEach(function (v) {
+        if (mqSmall.matches) {
+          try { v.pause(); } catch (e) { /* ignore */ }
+        } else if (!loginView.hidden || (setupView && !setupView.hidden)) {
+          var p = v.play();
+          if (p && p.catch) p.catch(function () {});
+        }
+      });
     }
     if (mqSmall && mqSmall.addEventListener) {
       mqSmall.addEventListener("change", syncSideVideoByScreenSize);
     }
     window.addEventListener("resize", syncSideVideoByScreenSize, { passive: true });
 
-    // Task 1: First time opening admin.html (before Name & Password are set) opens Admin Panel directly.
-    // After Admin sets Name & Password in "Admin ID & Password Change", every time admin.html is opened it requires Sign-In authentication approval.
-    if (decodeJwsClaims(state.token)) {
-      showDashboard();
-    } else if (!hasAdminCredentialsSet()) {
-      var nowInit = Math.floor(Date.now() / 1000);
-      signLocalJws({
-        iss: "bfw-apps-script",
-        aud: "bfw-admin",
-        sub: "first-time-admin",
-        role: "admin",
-        iat: nowInit,
-        nbf: nowInit,
-        exp: nowInit + 7200,
-        ver: 1
-      }).then(function (tok) {
-        setToken(tok);
-        showDashboard();
-        // Automatically switch to the "Admin ID & Password Change" tab so Admin can set Name & Password
-        var secTab = document.querySelector('.admin-tab[data-tab="security"]');
-        if (secTab) secTab.click();
-        toast("First-time setup: Set your Admin Name & Password to enable Sign-In authentication.");
-      });
+    /* ---------- Application Start Flow: Setup (Once) -> Admin Login -> Admin Dashboard ---------- */
+    auth.wipeLegacyPlaintext();
+    if (!auth.isSetupCompleted()) {
+      showSetupView();
+      syncSideVideoByScreenSize();
     } else {
-      showLogin();
+      auth.getCurrentSession().then(function (session) {
+        if (session) {
+          showDashboard();
+        } else {
+          showLogin();
+          // Support secure reset link: admin.html?resetToken=...
+          try {
+            var params = new URLSearchParams(window.location.search);
+            var urlToken = params.get("resetToken");
+            if (urlToken && forgotResetBox && resetTokenInput) {
+              resetTokenInput.value = urlToken;
+              forgotResetBox.hidden = false;
+              window.history.replaceState(null, "", window.location.pathname);
+            }
+          } catch (_) {}
+        }
+        syncSideVideoByScreenSize();
+      });
     }
-    syncSideVideoByScreenSize();
   });
 })();

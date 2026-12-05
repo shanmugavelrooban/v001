@@ -633,3 +633,230 @@
   .admin-dashboard { padding: 1rem; }
   .admin-bottom-bar .btn { flex: 1 1 140px; }
 }
+
+.pqc-reset-box {
+  margin-top: 0.9rem;
+  padding: 1.15rem;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  display: grid;
+  gap: 0.75rem;
+}
+.pqc-reset-box[hidden] {
+  display: none !important;
+}
+.pqc-reset-box__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+}
+.pqc-shield-note {
+  display: none !important;
+}
+
+/* Smooth Loading Bar for Admin Auth & Password Actions */
+.admin-loading-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.admin-loading-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  position: relative;
+}
+[data-theme="light"] .admin-loading-bar {
+  background: rgba(10, 10, 12, 0.12);
+}
+.admin-loading-bar__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 42%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--gold, #e5b869), #ffffff, var(--gold, #e5b869));
+  animation: admin-loading-slide 1.05s ease-in-out infinite;
+}
+[data-theme="light"] .admin-loading-bar__fill {
+  background: linear-gradient(90deg, #0a0a0c, #555560, #0a0a0c);
+}
+@keyframes admin-loading-slide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(260%); }
+}
+
+/* Santa AI Bot ON/OFF Admin Switch */
+.stat-card--toggle {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.santa-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.45rem;
+}
+.santa-toggle-state {
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--cream);
+}
+.admin-switch {
+  position: relative;
+  display: inline-block;
+  width: 52px;
+  height: 28px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.admin-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.admin-switch__slider {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: rgba(150, 150, 160, 0.35);
+  border: 1px solid var(--border);
+  transition: background 0.22s ease, border-color 0.22s ease;
+}
+.admin-switch__slider::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  transition: transform 0.22s ease;
+}
+.admin-switch input:checked + .admin-switch__slider {
+  background: #22a06b;
+  border-color: #22a06b;
+}
+.admin-switch input:checked + .admin-switch__slider::before {
+  transform: translateX(24px);
+}
+
+/* Full-Size Add / Edit Product Modal (scrollbar hidden, pinned top-right close button, responsive across mobile/iPhone/tablet/laptop) */
+.admin-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100020;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: 0;
+  background: var(--bg-deep, #0e0a0c);
+}
+.admin-modal-backdrop[hidden] {
+  display: none !important;
+}
+.admin-modal-card {
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  max-height: 100vh;
+  max-height: 100dvh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding: calc(clamp(1.25rem, 3vw, 2.5rem) + env(safe-area-inset-top, 0px))
+           clamp(1rem, 4.5vw, 3.5rem)
+           calc(2.5rem + env(safe-area-inset-bottom, 0px));
+  border-radius: 0;
+  border: 0;
+  box-shadow: none;
+  background: var(--bg-deep, #0e0a0c);
+}
+.admin-modal-card::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.admin-modal-head,
+.admin-modal-card > form {
+  width: min(920px, 100%);
+  margin-inline: auto;
+}
+.admin-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-right: 3.25rem;
+  padding-bottom: 1rem;
+  margin-bottom: 1.4rem;
+  border-bottom: 1px solid var(--border);
+}
+.admin-modal-head h3 {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.4vw, 2rem);
+}
+.admin-modal-close {
+  position: fixed;
+  top: max(1rem, env(safe-area-inset-top, 0px));
+  right: max(1rem, env(safe-area-inset-right, 0px));
+  z-index: 100025;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  font-size: 1.55rem;
+  line-height: 1;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--bg-surface, rgba(24, 20, 22, 0.92));
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+@media (max-width: 1024px) {
+  .admin-modal-head,
+  .admin-modal-card > form {
+    width: min(760px, 100%);
+  }
+}
+
+@media (max-width: 640px) {
+  .admin-modal-card {
+    padding: calc(1.1rem + env(safe-area-inset-top, 0px))
+             1rem
+             calc(2.25rem + env(safe-area-inset-bottom, 0px));
+  }
+  .admin-modal-close {
+    top: max(0.75rem, env(safe-area-inset-top, 0px));
+    right: max(0.75rem, env(safe-area-inset-right, 0px));
+    width: 38px;
+    height: 38px;
+    font-size: 1.35rem;
+  }
+  .admin-modal-card .form__row {
+    grid-template-columns: 1fr;
+  }
+  .admin-modal-card .img-input-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .admin-modal-card .panel-actions {
+    flex-direction: column;
+  }
+  .admin-modal-card .panel-actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}

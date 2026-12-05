@@ -1101,3 +1101,6 @@ html[data-theme="dark"] .hero__title em { color: #f59e0b; }
 .bmd-modal__foot p { margin: 0.35rem 0; color: var(--muted); font-size: 0.9rem; }
 .bmd-modal__foot strong { color: var(--cream); }
 .bmd-modal__copy { font-size: 0.78rem !important; color: var(--muted-2) !important; margin-top: 0.8rem !important; }
+
+
+/* Removed standalone AI chat — wired to Santa AI Bot in assets/santa-bot/ */

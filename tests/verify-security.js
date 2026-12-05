@@ -265,13 +265,15 @@ test("7. Contact form works WITHOUT email (email optional) and bot honeypot trap
   assert.strictEqual(dupRes.ok, true);
   assert.strictEqual(dupRes.deduplicated, true, "Duplicate clientReqId retry must be deduplicated");
 
-  // Also test Task 3: split Operation 2 (action=forgotPassword) from admin.html
+  // Also test secure Forgot Password (action=forgotPassword) from admin.html — single-use reset token, NEVER sends existing password
   const beforeForgotMails = store.sentEmails.length;
-  const forgotBody = "action=forgotPassword&clientReqId=forgot_01&adminId=srooban1211%40gmail.com&adminPassword=BloomsAdmin2026%21&requestedBy=srooban1211%40gmail.com";
+  const forgotBody = "action=forgotPassword&clientReqId=forgot_01&registeredEmail=studio%40example.com";
   const forgotRes = JSON.parse(sandbox.doPost({ postData: { contents: forgotBody } }).getContent());
   assert.strictEqual(forgotRes.ok, true, "Forgot Password auto-email operation must succeed");
   assert.strictEqual(store.sentEmails.length, beforeForgotMails + 1, "Forgot Password must send recovery email to Admin Gmail");
-  assert.ok(store.sentEmails[store.sentEmails.length - 1].body.includes("BloomsAdmin2026!"), "Recovery email must include the Admin password");
+  const resetMailBody = store.sentEmails[store.sentEmails.length - 1].body;
+  assert.ok(resetMailBody.includes("Reset Token"), "Recovery email must include a single-use reset token");
+  assert.ok(!resetMailBody.includes("SuperSecretPassword!2026"), "Recovery email must NEVER include the existing Admin password");
 
   const beforeRows = store.sheets.contextdetails.rows.length;
   // Honeypot filled

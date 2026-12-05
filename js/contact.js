@@ -200,7 +200,18 @@
       setBusy(true);
       showStatus("info", "Sending your message…");
 
-      sendToAppsScript(CFG.APPS_SCRIPT_WEB_APP_URL, payload, CFG.REQUEST_TIMEOUT_MS)
+      var sealPromise = (window.BFW_PQC && typeof window.BFW_PQC.sealPayload === "function")
+        ? window.BFW_PQC.sealPayload({ clientReqId: payload.clientReqId, phone: payload.phone, page: payload.page })
+            .then(function (seal) {
+              payload.pqcSuite = seal.pqcSuite;
+              payload.pqcFingerprint = seal.pqcFingerprint;
+            })
+            .catch(function () {})
+        : Promise.resolve();
+
+      sealPromise.then(function () {
+        return sendToAppsScript(CFG.APPS_SCRIPT_WEB_APP_URL, payload, CFG.REQUEST_TIMEOUT_MS);
+      })
         .then(function (data) {
           if (data && data.ok) {
             if (window.BFW_NOTIFY && typeof window.BFW_NOTIFY.record === "function") {

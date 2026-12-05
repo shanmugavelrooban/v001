@@ -22,7 +22,8 @@
     secret: asset("poses/santa-secret.png"),
     walk: asset("santa-walk.gif"),
     walkPose: asset("poses/santa-walk.png"),
-    cheer: asset("poses/santa-cheer.png")
+    cheer: asset("poses/santa-cheer.png"),
+    angry: asset("poses/santa-angry.png")
   };
   Object.values(POSES).forEach((src) => { const im = new Image(); im.src = src; });
 
@@ -79,12 +80,23 @@
       return window.BFW_PRODUCTS;
     }
     return [
-      { id: "aqua-rose", name: "Aqua Rose Bloom", category: "floral", image: "assets/images/products/aqua-rose.jpg", description: "Full-petal rose sculpted in calm turquoise wax." },
-      { id: "god-of-love", name: "God of Love Couple Rose", category: "love", image: "assets/images/products/god-of-love.jpg", description: "Romantic couple beneath a blooming rose for weddings & anniversaries." },
-      { id: "tulip-bouquet", name: "Tulip Bouquet", category: "floral", image: "assets/images/products/tulip-bouquet.jpg", description: "Hand-poured bunch of crimson tulips on soft green stems." },
-      { id: "festive-diya-gift-box", name: "Festive Diya Gift Box", category: "festive", image: "assets/images/products/festive-diya-gift-box.jpg", description: "Six terracotta diyas filled with colourful wax in a window gift box." },
-      { id: "mint-bubble-cube", name: "Mint Bubble Cube", category: "sculpted", image: "assets/images/products/mint-bubble-cube.jpg", description: "Playful bubble-cube silhouette poured in small batches." }
+      { id: "aqua-rose", name: "Aqua Rose Bloom", category: "floral", badge: "Signature", featured: true, image: "assets/images/products/aqua-rose.jpg", description: "Full-petal rose sculpted in calm turquoise wax." },
+      { id: "god-of-love", name: "God of Love Couple Rose", category: "love", badge: "Gift pick", featured: true, image: "assets/images/products/god-of-love.jpg", description: "Romantic couple beneath a blooming rose for weddings & anniversaries." },
+      { id: "tulip-bouquet", name: "Tulip Bouquet", category: "floral", badge: "New", featured: true, image: "assets/images/products/tulip-bouquet.jpg", description: "Hand-poured bunch of crimson tulips on soft green stems." },
+      { id: "festive-diya-gift-box", name: "Festive Diya Gift Box", category: "festive", badge: "Festive", featured: true, image: "assets/images/products/festive-diya-gift-box.jpg", description: "Six terracotta diyas filled with colourful wax in a window gift box." },
+      { id: "mint-bubble-cube", name: "Mint Bubble Cube", category: "sculpted", badge: "Popular", featured: true, image: "assets/images/products/mint-bubble-cube.jpg", description: "Playful bubble-cube silhouette poured in small batches." },
+      { id: "peony-heart", name: "Peony Heart", category: "love", badge: "Bestseller", featured: true, image: "assets/images/products/peony-heart.jpg", description: "Layered blush petals shaped into a romantic heart." }
     ];
+  }
+
+  function getTopPopularCandles(limit = 5) {
+    const all = getProducts();
+    const featured = all.filter((p) => p.featured);
+    const pool = featured.length ? featured : all;
+    return pool.slice(0, limit).map((item, idx) => ({
+      ...item,
+      rankLabel: `#${idx + 1} Top${item.badge ? " · " + item.badge : " Pick"}`
+    }));
   }
 
   function buildWhatsAppUrl(text) {
@@ -151,7 +163,7 @@
     <div class="santa-ai-chips" id="santa-ai-chips"></div>
     <form class="santa-ai-form" id="santa-ai-form" autocomplete="off">
       <input type="text" class="santa-ai-input" id="santa-ai-input" placeholder="Ask about candles, gifts, or say 'run'..." aria-label="Message Santa AI" maxlength="240" />
-      <button type="submit" class="santa-ai-send" aria-label="Send message"></button>
+      <button type="submit" class="santa-ai-send" aria-label="Send message"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2L15 22L11 13L2 9L22 2Z"/></svg></button>
     </form>`;
   document.body.appendChild(aiPanel);
 
@@ -288,19 +300,106 @@
     }
   };
 
+  const LANG_CHIPS = {
+    en: [
+      { label: "Help Center", query: "Help center support" },
+      { label: "Product Guidance", query: "Product guidance recommend candles" },
+      { label: "Custom Colours", query: "Custom colours and fragrances" },
+      { label: "Candle Care", query: "Candle care tips and reasons" },
+      { label: "Popular Candles", query: "Show me popular candles" }
+    ],
+    ta: [
+      { label: "பிரபல மெழுகுவர்த்திகள்", query: "மெழுகுவர்த்தி" },
+      { label: "கிறிஸ்துமஸ் பரிசு", query: "பரிசு" },
+      { label: "விலை", query: "விலை" },
+      { label: "தொடர்பு", query: "தொடர்பு" }
+    ],
+    hi: [
+      { label: "लोकप्रिय मोमबत्तियाँ", query: "मोमबत्ती" },
+      { label: "क्रिसमस उपहार", query: "उपहार" },
+      { label: "कीमत", query: "कीमत" },
+      { label: "संपर्क करें", query: "संपर्क" }
+    ],
+    te: [
+      { label: "ప్రసిద్ధ క్యాండిల్స్", query: "క్యాండిల్" },
+      { label: "క్రిస్మస్ గిఫ్ట్స్", query: "గిఫ్ట్" },
+      { label: "ధరలు", query: "ధర" },
+      { label: "సంప్రదించండి", query: "సంప్రదించండి" }
+    ],
+    ml: [
+      { label: "മെഴുകുതിരികൾ", query: "മെഴുകുതിരി" },
+      { label: "ക്രിസ്മസ് സമ്മാനം", query: "സമ്മാനം" },
+      { label: "വില", query: "വില" },
+      { label: "ബന്ധപ്പെടുക", query: "ബന്ധപ്പെടാം" }
+    ],
+    kn: [
+      { label: "ಜನಪ್ರಿಯ ಕ್ಯಾಂಡಲ್", query: "ಕ್ಯಾಂಡಲ್" },
+      { label: "ಕ್ರಿಸ್ಮಸ್ ಉಡುಗೊರೆ", query: "ಉಡುಗೊರೆ" },
+      { label: "ಬೆಲೆ", query: "ಬೆಲೆ" },
+      { label: "ಸಂಪರ್ಕಿಸಿ", query: "ಸಂಪರ್ಕಿಸಿ" }
+    ],
+    mr: [
+      { label: "लोकप्रिय मेणबत्त्या", query: "मेणबत्ती" },
+      { label: "ख्रिसमस भेटवस्तू", query: "भेटवस्तू" },
+      { label: "किंमत", query: "किंमत" },
+      { label: "संपर्क", query: "संपर्क" }
+    ],
+    bn: [
+      { label: "জনপ্রিয় মোমবাতি", query: "মোমবাতি" },
+      { label: "ক্রিসমাস উপহার", query: "উপহার" },
+      { label: "দাম", query: "দাম" },
+      { label: "যোগাযোগ", query: "যোগাযোগ" }
+    ],
+    gu: [
+      { label: "લોકપ્રિય મીણબત્તી", query: "મીણબત્તી" },
+      { label: "ક્રિસમસ ભેટ", query: "ભેટ" },
+      { label: "કિંમત", query: "કિંમત" },
+      { label: "સંપર્ક", query: "સંપર્ક" }
+    ]
+  };
+
   let botLang = "en";
-  function syncBotLangFromSite() {
+
+  function renderChipsForLang(code) {
+    const list = LANG_CHIPS[code] || LANG_CHIPS.en;
+    aiChips.innerHTML = "";
+    list.forEach((chip) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "santa-chip";
+      btn.textContent = chip.label;
+      btn.addEventListener("click", () => handleUserQuery(chip.query));
+      aiChips.appendChild(btn);
+    });
+  }
+
+  function applyBotLanguage(code, announce) {
+    const clean = LANG_PACK[code] ? code : "en";
+    const changed = clean !== botLang;
+    botLang = clean;
+    langSelect.value = clean;
+    aiInput.placeholder = LANG_PACK[clean].placeholder;
+    renderChipsForLang(clean);
+    if (bubbleText) bubbleText.textContent = LANG_PACK[clean].greet;
+
+    if (announce && changed) {
+      if (isChatOpen || chatInitialized) {
+        appendMessage("bot", { text: LANG_PACK[clean].greet });
+      } else if (root.classList.contains("is-visible")) {
+        showBubble(LANG_PACK[clean].greet, 3600);
+      }
+    }
+  }
+
+  function syncBotLangFromSite(announce) {
     try {
       const siteLang = (window.BFW_I18N && window.BFW_I18N.getLang && window.BFW_I18N.getLang()) || document.documentElement.lang || "en";
       const code = String(siteLang).slice(0, 2).toLowerCase();
       if (LANG_PACK[code]) {
-        botLang = code;
-        langSelect.value = code;
-        aiInput.placeholder = LANG_PACK[code].placeholder;
+        applyBotLanguage(code, Boolean(announce));
       }
     } catch (_) {}
   }
-  syncBotLangFromSite();
 
   function detectIndianLang(text) {
     if (/[\u0B80-\u0BFF]/.test(text) || /\b(tamil|vanakkam|nandri|vilai)\b/i.test(text)) return "ta";
@@ -316,7 +415,7 @@
 
   function syncThemeBtn() {
     const mode = (window.BFW_CONFIG && window.BFW_CONFIG.getThemeMode && window.BFW_CONFIG.getThemeMode()) || "auto";
-    themeBtn.textContent = mode === "light" ? " Light" : (mode === "dark" ? " Dark" : " Auto");
+    themeBtn.textContent = mode === "light" ? "Light" : (mode === "dark" ? "Dark" : "Auto");
   }
   syncThemeBtn();
 
@@ -332,34 +431,105 @@
 
   // Auto-update theme button whenever site theme changes (Light / Auto / Dark)
   new MutationObserver(syncThemeBtn).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  window.addEventListener("bfw:langchange", syncBotLangFromSite);
 
-  langSelect.addEventListener("change", () => {
-    const chosen = langSelect.value;
-    if (LANG_PACK[chosen]) {
-      botLang = chosen;
-      aiInput.placeholder = LANG_PACK[chosen].placeholder;
-      appendMessage("bot", { text: LANG_PACK[chosen].greet });
+  // Instant sync whenever customer changes the website language switcher
+  window.addEventListener("bfw:langchange", () => syncBotLangFromSite(true));
+  document.addEventListener("change", (ev) => {
+    const sel = ev.target && ev.target.closest && ev.target.closest("select[data-lang-switcher]");
+    if (sel && sel.value) {
+      const code = String(sel.value).slice(0, 2).toLowerCase();
+      if (LANG_PACK[code]) applyBotLanguage(code, true);
     }
   });
 
-  // Populate quick suggestion chips
-  QUICK_CHIPS.forEach((chip) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "santa-chip";
-    btn.textContent = chip.label;
-    btn.addEventListener("click", () => handleUserQuery(chip.query));
-    aiChips.appendChild(btn);
+  // Changing language inside Santa AI also updates website language if supported
+  langSelect.addEventListener("change", () => {
+    const chosen = langSelect.value;
+    if (LANG_PACK[chosen]) {
+      applyBotLanguage(chosen, true);
+      if (window.BFW_I18N && typeof window.BFW_I18N.setLang === "function") {
+        const supported = (window.BFW_I18N.LANGUAGES || []).some((l) => l.code === chosen);
+        if (supported && window.BFW_I18N.getLang() !== chosen) {
+          window.BFW_I18N.setLang(chosen);
+        }
+      }
+    }
   });
 
+  // Initialize Santa AI language & chips to match the current website language
+  syncBotLangFromSite(false);
+  renderChipsForLang(botLang);
+
   /* ---------------- 5. Visual Effects & Poses ---------------- */
-  const ACTION_CLASSES = ["is-waving", "is-jumping", "is-dancing", "is-bouncing", "is-ecstatic"];
-  let emotionTimer, bubbleTimer, poseOverrideTimer;
+  const ACTION_CLASSES = ["is-waving", "is-jumping", "is-dancing", "is-bouncing", "is-ecstatic", "is-angry"];
+  let emotionTimer, bubbleTimer, poseOverrideTimer, angryTimer;
   let isHovering = false;
   let isChatOpen = false;
+  let isAngry = false;
   let chatInitialized = false;
   let lastTap = 0;
+  let recentClicks = [];
+
+  const ANGRY_LINES = [
+    "Hey! Easy on the clicks! You are poking my belly!",
+    "GRRR! Stop over-clicking me! Santa is getting angry!",
+    "HO HO NO!! Too many clicks! Give Santa a second to cool down!"
+  ];
+
+  function calmDownSanta(announceInChat) {
+    isAngry = false;
+    clearTimeout(angryTimer);
+    root.classList.remove("is-angry");
+    aiPanel.classList.remove("is-angry");
+    recentClicks = [];
+    aiAvatar.src = POSES.hi;
+    if (isChatOpen) {
+      santaImg.src = POSES.hi;
+      if (announceInChat) {
+        sparkleBurst(8);
+        appendMessage("bot", {
+          pose: POSES.party,
+          text: "Aww, forgiven! Deep breath... I am calm and happy again! How can I help you with our handmade candles?"
+        });
+      }
+    } else if (!reduceMotion) {
+      santaImg.src = state.isStopped ? POSES.base : POSES.walk;
+    }
+  }
+
+  function triggerAngrySanta(clickCount) {
+    isAngry = true;
+    closeGreetingCard();
+    clearActionClasses();
+    root.classList.remove("is-walking", "is-running");
+    root.classList.add("is-angry");
+    aiPanel.classList.add("is-angry");
+    root.style.setProperty("--santa-flip", "1");
+
+    santaImg.src = POSES.angry;
+    aiAvatar.src = POSES.angry;
+    state.pauseUntil = performance.now() + 4500;
+
+    const lvl = clickCount >= 8 ? 2 : (clickCount >= 6 ? 1 : 0);
+    const msg = ANGRY_LINES[lvl];
+
+    if (isChatOpen) {
+      appendMessage("bot", {
+        pose: POSES.angry,
+        text: `${msg} Ask your candle question nicely or tap below to calm me down!`,
+        actions: [
+          { label: "Sorry Santa!", primary: true, onClick: () => calmDownSanta(true) }
+        ]
+      });
+    } else {
+      showBubble(msg, 4200);
+    }
+
+    clearTimeout(angryTimer);
+    angryTimer = setTimeout(() => {
+      if (isAngry) calmDownSanta(false);
+    }, 4500);
+  }
 
   function clearActionClasses() {
     ACTION_CLASSES.forEach((c) => root.classList.remove(c));
@@ -525,9 +695,35 @@
   }
 
   const isHomePage = (document.body && document.body.getAttribute("data-page")) === "home";
+  const SANTA_BOT_KEY = "bfw_santa_bot_enabled";
   let botRevealed = !isHomePage;
 
+  function isBotEnabledByAdmin() {
+    try {
+      return localStorage.getItem(SANTA_BOT_KEY) !== "false";
+    } catch (_) {
+      return true;
+    }
+  }
+
+  function applyAdminBotVisibility() {
+    const enabled = isBotEnabledByAdmin();
+    root.style.display = enabled ? "" : "none";
+    aiPanel.style.display = enabled ? "" : "none";
+    cardBackdrop.style.display = enabled ? "" : "none";
+    if (!enabled && isChatOpen) closeChat();
+    if (!enabled) closeGreetingCard();
+    document.querySelectorAll("[data-open-santa-ai], .bfw-open-santa-btn").forEach((el) => {
+      el.style.display = enabled ? "" : "none";
+    });
+  }
+
   function syncBotScrollVisibility() {
+    if (!isBotEnabledByAdmin()) {
+      root.classList.remove("is-visible");
+      root.style.pointerEvents = "none";
+      return;
+    }
     const shouldShow = !isHomePage || isChatOpen || window.scrollY > Math.max(220, window.innerHeight * 0.45);
     const firstReveal = shouldShow && !botRevealed;
     botRevealed = shouldShow;
@@ -535,7 +731,7 @@
     root.style.pointerEvents = shouldShow ? "" : "none";
     if (firstReveal && !isChatOpen) {
       setTimeout(() => {
-        if (!isChatOpen && botRevealed) showBubble(LANG_PACK[botLang].greet, 4000);
+        if (!isChatOpen && botRevealed && isBotEnabledByAdmin()) showBubble(LANG_PACK[botLang].greet, 4000);
       }, 450);
     }
   }
@@ -566,7 +762,7 @@
       const dt = Math.min(0.05, (now - state.lastFrame) / 1000);
       state.lastFrame = now;
 
-      const pausedByUser = !botRevealed || state.isStopped || isHovering || isChatOpen || document.hidden;
+      const pausedByUser = !isBotEnabledByAdmin() || !botRevealed || state.isStopped || isHovering || isChatOpen || isAngry || document.hidden;
       const pausedAtWaypoint = now < state.pauseUntil;
 
       if (!pausedByUser && !pausedAtWaypoint) {
@@ -657,6 +853,13 @@
           const info = document.createElement("div");
           info.className = "santa-product-info";
 
+          if (item.rankLabel || item.badge) {
+            const badge = document.createElement("span");
+            badge.className = "santa-product-badge";
+            badge.textContent = item.rankLabel || item.badge;
+            info.appendChild(badge);
+          }
+
           const name = document.createElement("span");
           name.className = "santa-product-name";
           name.textContent = item.name;
@@ -741,10 +944,189 @@
       if (/\b(contact|phone|whatsapp|where|location|address)\b|தொடர்பு|संपर्क|సంప్రదించండి|ബന്ധപ്പെടാം|ಸಂಪರ್ಕಿಸಿ|যোগাযোগ|સંપર્ક/.test(q)) {
         return { pose: POSES.hi, text: L.contact, actions: [{ label: "Contact ", href: "contact.html", primary: true }, { label: "WhatsApp ", href: buildWhatsAppUrl(rawQuery), external: true }] };
       }
-      if (/\b(candle|rose|tulip|diya|bubble|shop|product)\b|மெழுகுவர்த்தி|मोमबत्ती|క్యాండిల్|മെഴുകുതിരി|ಕ್ಯಾಂಡಲ್|मेणबत्ती|মোমবাতি|મીણબત્તી/.test(q)) {
-        return { pose: POSES.walk, text: L.candles, actions: [{ label: "Shop ", href: "shop.html", primary: true }, { label: "Contact ", href: "contact.html" }] };
+      if (/\b(candle|rose|tulip|diya|bubble|shop|product|popular|top|best)\b|மெழுகுவர்த்தி|मोमबत्ती|క్యాండిల్|മെഴുകുതിരി|ಕ್ಯಾಂಡಲ್|मेणबत्ती|মোমবাতি|મીણબત્તી/.test(q)) {
+        return { pose: POSES.walk, text: L.candles, products: getTopPopularCandles(5), actions: [{ label: "Shop ", href: "shop.html", primary: true }, { label: "Contact ", href: "contact.html" }] };
       }
       return { pose: POSES.cheer, text: L.fallback, actions: [{ label: "Shop ", href: "shop.html", primary: true }, { label: "WhatsApp ", href: buildWhatsAppUrl(rawQuery), external: true }] };
+    }
+
+    // 0. Trained Conversational Greetings, Compliments & Everyday Customer Q&A
+    if (/\b(sorry|forgive|calm down|chill|relax|my bad|apologize|apologies)\b/.test(q)) {
+      calmDownSanta(false);
+      sparkleBurst(8);
+      return {
+        pose: POSES.party,
+        text: "Aww, no worries at all — forgiven! Happy Santa is back! How can I help you explore our handmade candles today?",
+        actions: [
+          { label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") }
+        ]
+      };
+    }
+
+    if (/\b(angry|mad|upset|grumpy|why are you angry)\b/.test(q)) {
+      return {
+        pose: POSES.angry,
+        text: "Hmph! I only get grumpy when someone over-clicks and pokes me too fast! Say 'sorry' or ask about our handmade candles and I will smile right away!",
+        actions: [
+          { label: "Sorry Santa!", primary: true, onClick: () => calmDownSanta(true) },
+          { label: "Top Popular Candles", onClick: () => handleUserQuery("Show me popular candles") }
+        ]
+      };
+    }
+
+    if (/\b(how are you|how r u|how are u|how're you|how do you do|how is it going|how's it going|what's up|whats up|wassup|how you doing|hru)\b/.test(q)) {
+      triggerExpressivePose(POSES.hi, "is-waving", "", 1500);
+      return {
+        pose: POSES.hi,
+        text: "Hello! I am doing great, thank you for asking! Always bright and ready to help you find the perfect handmade candle. How are you doing today?",
+        actions: [
+          { label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") },
+          { label: "Candle Types", onClick: () => handleUserQuery("What are candle types?") }
+        ]
+      };
+    }
+
+    if (/^(hi+|hello+|hey+|hlo+|helo+|hai+|good morning|good afternoon|good evening|namaste|vanakkam|greetings)(\s+(santa|bot|ai|there|friend|bro|dear|team))?[\s!.,?]*$/i.test(q)) {
+      triggerExpressivePose(POSES.hi, "is-waving", "", 1500);
+      return {
+        pose: POSES.hi,
+        text: "Hello! Welcome to Blooms & Flame Wax. I am Santa AI, your friendly candle assistant. How can I help you today? Ask me about candle types, prices, popular candles, or custom colours!",
+        actions: [
+          { label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") },
+          { label: "Candle Types", onClick: () => handleUserQuery("What are candle types?") }
+        ]
+      };
+    }
+
+    if (/\b(i am fine|i'm fine|im fine|i am good|i'm good|im good|doing good|doing great|all good|i am great|pretty good)\b/.test(q)) {
+      return {
+        pose: POSES.cheer,
+        text: "So glad to hear you are doing great! Let me know what you are looking for today — I can show off our top popular candles, explain candle types, or share pricing & custom colours.",
+        actions: [
+          { label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") },
+          { label: "Custom Colours", onClick: () => handleUserQuery("Custom colours and fragrances") }
+        ]
+      };
+    }
+
+    if (/\b(candle types|types of candle|types of candles|what are candle|what kind of candle|what kinds of candle|varieties|categories|what candles do you)\b/.test(q)) {
+      return {
+        pose: POSES.scroll,
+        text: "We hand-pour 4 signature candle types in our Kattangudi studio:\n1) Floral Blooms — sculpted roses, tulips, daisies, lotuses & daffodils.\n2) Love & Gifting — romantic keepsakes like God of Love Couple Rose, Peony Heart & Holding Hands Heart.\n3) Sculpted Bubbles — modern decor pieces like Mint Bubble Cube, Peach Bubble Sphere & Marigold Bubble Ball.\n4) Festive Diyas — colourful wax-filled terracotta diyas packed in gift boxes.",
+        actions: [
+          { label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") },
+          { label: "Browse All 16 Candles", href: "shop.html" }
+        ]
+      };
+    }
+
+    if (/\b(beautiful|beatutifull|beautifull|beutiful|cute|lovely|handsome|pretty|adorable|looking good|looks good|look like|looks nice|so nice|so cute)\b/.test(q)) {
+      sparkleBurst(10);
+      triggerExpressivePose(POSES.party, "is-ecstatic", "", 1600);
+      return {
+        pose: POSES.party,
+        text: "Aww, thank you so much! You just made my day! Our handmade candles are crafted with the same love and detail so they look just as beautiful in your home.",
+        actions: [
+          { label: "See Top Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") }
+        ]
+      };
+    }
+
+    if (/\b(wow+|woow+|woah+|whoa+|amazing|awesome|fantastic|superb|wonderful|omg|mind blowing|incredible)\b/.test(q)) {
+      sparkleBurst(8);
+      triggerExpressivePose(POSES.cheer, "is-jumping", "", 1400);
+      return {
+        pose: POSES.cheer,
+        text: "Right?! Every single petal and bubble is hand-poured in small batches at our Kattangudi studio — no factory shortcuts! Would you like to see our Top 5 Popular Candles or ask about custom colours?",
+        actions: [
+          { label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") },
+          { label: "Custom Colours", onClick: () => handleUserQuery("Custom colours and fragrances") }
+        ]
+      };
+    }
+
+    if (/^(why|why\?+|reason|reasons|tell me why|why blooms|why handmade|why soy|why choose)[\s!.,?]*$/i.test(q) || /\b(why handmade|why soy|why choose|why blooms|why this)\b/.test(q)) {
+      return {
+        pose: POSES.scroll,
+        text: "Great question! Here is why customers love Blooms & Flame Wax:\n1) Small-Batch Hand-Poured (since 1999 in Kattangudi) — every sculpted petal stays crisp and unique.\n2) Clean Soy & Artisanal Wax — gives a steady, warm glow.\n3) Custom Event Colours — we match your exact wedding, birthday, or festive theme.\nAsk me 'candle care' if you also want the reasons behind wick trimming and burning tips!",
+        actions: [
+          { label: "Candle Care Reasons", primary: true, onClick: () => handleUserQuery("Candle care tips and reasons") },
+          { label: "Top Popular Candles", onClick: () => handleUserQuery("Show me popular candles") }
+        ]
+      };
+    }
+
+    if (/\b(who are you|what is your name|whats your name|your name|are you a bot|are you ai|what can you do|introduce yourself)\b/.test(q)) {
+      return {
+        pose: POSES.hi,
+        text: "Hello! I am Santa AI, the virtual assistant for Blooms & Flame Wax (hand-poured candles made in Kattangudi, Tamil Nadu since 1999). I can show our top candles, explain candle types & prices, guide you on gifts & custom colours, or connect you directly to our makers!",
+        actions: [
+          { label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") },
+          { label: "Help Center", onClick: () => handleUserQuery("Help center support") }
+        ]
+      };
+    }
+
+    if (/\b(bye|goodbye|good bye|see you|good night|goodnight|take care|cya)\b/.test(q)) {
+      return {
+        pose: POSES.hi,
+        text: "Goodbye! Thank you for chatting with Blooms & Flame Wax. Wishing you a warm and glowing day — feel free to come back anytime!"
+      };
+    }
+
+    if (/^(ok|okay|k|kk|sure|alright|got it|cool|nice|super|great|fine)[\s!.,?]*$/i.test(q)) {
+      return {
+        pose: POSES.cheer,
+        text: "Awesome! If you need anything else — like candle types, prices, top popular candles, or candle care tips — just type your question anytime.",
+        actions: [
+          { label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") }
+        ]
+      };
+    }
+
+    // 1a. Help Center, Product Guidance, Custom Colours & Candle Care (with clear reasons)
+    if (/\b(help center|help|support|faq|status|track|how to order|ordering)\b/.test(q)) {
+      return {
+        pose: POSES.scroll,
+        text: "Welcome to our Help Center! Here is how we support you:\n1) Ordering: Tap Contact on any candle to pre-fill your enquiry, or message us on WhatsApp (+91 78713 26620).\n2) Enquiry Status: Share your name & product on WhatsApp for an instant update.\n3) Hours: Studio Tue–Sat 10 AM–6 PM IST | WhatsApp Daily 9 AM–9 PM IST.\n4) Delivery: Pan-India cushioned packaging so sculpted petals arrive safely.",
+        actions: [
+          { label: "WhatsApp Help", href: buildWhatsAppUrl("Hello Blooms & Flame Wax Help Center! I need assistance with: " + rawQuery), external: true, primary: true },
+          { label: "Contact Form", href: "contact.html#contact-form" }
+        ]
+      };
+    }
+
+    if (/\b(guidance|guide|recommend|suggest|which candle|best for|occasion|choose|choosing)\b/.test(q)) {
+      return {
+        pose: POSES.hi,
+        text: "Product Guidance — here is how to pick the right candle and why:\n• Weddings & Anniversaries: God of Love Couple Rose or Peony Heart (romantic sculpted keepsakes that guests remember).\n• Home Decor & Tables: Aqua Rose Bloom, Tulip Bouquet, or Mint Bubble Cube (modern sculptural shapes that look elegant even unlit).\n• Festivals & Pooja: Festive Diya Gift Box or Scarlet Lotus (traditional warmth packed ready to gift).\n• Return Gifts: Blush Daisy, Ivory & Teal Daisy, or Marigold Bubble Ball (compact, budget-friendly, and individually sealed).",
+        actions: [
+          { label: "Browse All 16 Candles", href: "shop.html", primary: true },
+          { label: "Ask for Custom Pick", href: buildWhatsAppUrl("Hello! Please guide me on choosing candles for my occasion."), external: true }
+        ]
+      };
+    }
+
+    if (/\b(custom|colour|color|colors|colours|shade|fragrance|scent|smell|personalize|theme)\b/.test(q)) {
+      return {
+        pose: POSES.winkGift,
+        text: "Custom Colours & Fragrances:\nYes! Because we hand-pour every batch in small quantities at our Kattangudi studio, we can match your exact wedding, birthday, or festive colour theme (pastels, crimson, ivory, mint, marigold, and more) and pair it with your preferred fragrance.\nReason we recommend booking a few days early: handmade soy & artisanal wax needs slow curing time so colours stay smooth and crisp without cracks.",
+        actions: [
+          { label: "Request Custom Colours", href: buildWhatsAppUrl("Hello Blooms & Flame Wax! I want custom candle colours/fragrances: " + rawQuery), external: true, primary: true },
+          { label: "Contact Form", href: "contact.html#contact-form" }
+        ]
+      };
+    }
+
+    if (/\b(care|wick|trim|burn|melt|soot|smoke|tunnel|dish|plate|sunlight|draft|how to use|maintain)\b/.test(q)) {
+      return {
+        pose: POSES.cheer,
+        text: "Candle Care Tips & The Reasons Behind Them:\n1) Trim the wick to 5 mm before every lighting — Reason: a shorter wick gives a steady, clean flame and prevents black smoke or soot.\n2) Always place sculpted/floral candles on a heat-safe dish — Reason: pillar & floral wax melts outward rather than inside a jar, so a dish protects your table.\n3) Keep away from fans & AC drafts — Reason: moving air causes uneven melting (tunneling) and faster wax burn.\n4) Store away from direct sunlight — Reason: UV heat can soften soy wax and fade handmade colours.",
+        actions: [
+          { label: "Ask Care Question", href: buildWhatsAppUrl("Hello! I have a candle care question: " + rawQuery), external: true, primary: true },
+          { label: "Explore Candles", href: "shop.html" }
+        ]
+      };
     }
 
     // 1. Live Motion & Fun Animation Commands
@@ -822,37 +1204,56 @@
       };
     }
 
-    // 2. Direct Product Search
+    // 2. Popular / Top / Best Sellers Showcase (show top candles off first!)
+    if (/\b(popular|best|bestseller|bestsellers|top|trending|featured|famous|show off|showcase|collection|catalog|catalogue|all candles|show me candles)\b/.test(q)) {
+      const topCandles = getTopPopularCandles(5);
+      return {
+        pose: POSES.scroll,
+        text: "Here are our Top 5 Popular Hand-Poured Candles from Blooms & Flame Wax — tap any candle to view it in our shop:",
+        products: topCandles,
+        actions: [
+          { label: "View All 16 Candles", href: "shop.html", primary: true },
+          { label: "Custom / Bulk Order", href: "contact.html" }
+        ]
+      };
+    }
+
+    // 3. Direct Product Search
+    const STOP_WORDS = new Set([
+      "the", "for", "and", "show", "candle", "candles", "want", "looking", "need", "have", "you", "your", "me", "some",
+      "how", "are", "what", "who", "why", "where", "when", "can", "will", "good", "fine", "well", "nice", "hello", "hey",
+      "from", "this", "that", "with", "about", "please", "tell", "give", "much", "does", "make", "made", "best", "top"
+    ]);
     const matchedProducts = products.filter((p) => {
       const hay = `${p.name} ${p.category} ${p.description} ${p.badge || ""}`.toLowerCase();
-      const words = q.split(/\s+/).filter((w) => w.length > 2 && !["the", "for", "and", "show", "candle", "candles", "want", "looking", "need", "have", "you", "your", "me", "some"].includes(w));
+      const words = q.split(/\s+/).filter((w) => w.length > 2 && !STOP_WORDS.has(w));
       if (!words.length) return false;
       return words.some((w) => hay.includes(w));
     });
 
     if (matchedProducts.length > 0 && !/\b(where|location|address|phone|whatsapp|contact|care|burn|wick)\b/.test(q)) {
-      const top = matchedProducts.slice(0, 3);
+      const top = matchedProducts.slice(0, 4);
       return {
         pose: POSES.winkGift,
-        text: `Ho Ho Ho! I found ${matchedProducts.length} handmade candle${matchedProducts.length > 1 ? "s" : ""} that match your wish:`,
+        text: `I found ${matchedProducts.length} handmade candle${matchedProducts.length > 1 ? "s" : ""} matching your search:`,
         products: top,
         actions: [
-          { label: "Browse Full Shop ", href: "shop.html", primary: true },
-          { label: "Enquire on WhatsApp ", href: buildWhatsAppUrl(`Hi Blooms & Flame Wax! I'm interested in ${top.map((t) => t.name).join(", ")}.`), external: true }
+          { label: "Browse Full Shop", href: "shop.html", primary: true },
+          { label: "Enquire on WhatsApp", href: buildWhatsAppUrl(`Hi Blooms & Flame Wax! I'm interested in ${top.map((t) => t.name).join(", ")}.`), external: true }
         ]
       };
     }
 
-    // 3. Popular / Collection / Catalogue
-    if (/\b(popular|best|top|collection|shop|catalog|catalogue|candle|candles|all|show)\b/.test(q)) {
-      const featured = products.filter((p) => p.featured).slice(0, 3);
+    // 3b. General Shop / Candles query
+    if (/\b(shop|candle|candles|all|show)\b/.test(q)) {
+      const topCandles = getTopPopularCandles(5);
       return {
         pose: POSES.scroll,
-        text: "Here are our most-loved hand-poured candles from our Kattangudi studio! Every piece is made in small batches with real studio photography:",
-        products: featured.length ? featured : products.slice(0, 3),
+        text: "Here are our Top 5 Popular Hand-Poured Candles from our Kattangudi studio — tap any candle to explore:",
+        products: topCandles,
         actions: [
-          { label: "View All 16 Candles ", href: "shop.html", primary: true },
-          { label: "Custom Order ", href: "contact.html" }
+          { label: "View All 16 Candles", href: "shop.html", primary: true },
+          { label: "Custom Order", href: "contact.html" }
         ]
       };
     }
@@ -905,14 +1306,14 @@
     }
 
     // 8. Greetings / Thanks
-    if (/\b(hi|hello|hey|merry|christmas|santa|good morning|good evening|namaste|vanakkam)\b/.test(q)) {
+    if (/\b(hi|hello|hey|merry|christmas|santa|good morning|good afternoon|good evening|namaste|vanakkam)\b/.test(q)) {
       triggerExpressivePose(POSES.hi, "is-waving", "", 1500);
       return {
         pose: POSES.hi,
-        text: "Ho Ho Ho! Merry Christmas & welcome to Blooms & Flame Wax!  Ask me about floral candles, gift boxes, custom bulk orders, or tell me to 'run' or 'dance'!",
+        text: "Hello! Welcome to Blooms & Flame Wax! Ask me about our top popular candles, custom colours, candle care, or gift boxes — I am happy to help!",
         actions: [
-          { label: "Explore Candles ", href: "shop.html", primary: true },
-          { label: "Open Christmas Card ", onClick: () => openGreetingCard() }
+          { label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") },
+          { label: "Explore Shop", href: "shop.html" }
         ]
       };
     }
@@ -992,7 +1393,7 @@
   root.addEventListener("mouseenter", () => {
     isHovering = true;
     root.style.setProperty("--santa-flip", "1");
-    if (!isChatOpen) {
+    if (!isChatOpen && !isAngry) {
       santaImg.src = POSES.hi;
       showEmotion("", 1600);
       showBubble("Hi! Tap me to chat with Santa AI! ", 2600);
@@ -1001,14 +1402,23 @@
 
   root.addEventListener("mouseleave", () => {
     isHovering = false;
-    if (!isChatOpen && !reduceMotion) {
+    if (!isChatOpen && !isAngry && !reduceMotion) {
       santaImg.src = state.isStopped ? POSES.base : POSES.walk;
     }
   });
 
-  // Single click opens Santa AI Chat; Double click triggers ecstatic Greeting Card surprise!
+  // Single click opens Santa AI Chat; Double click opens Greeting Card; Over-clicking (4+ rapid clicks) triggers Angry Santa!
   santaBtn.addEventListener("click", () => {
     const now = Date.now();
+    recentClicks = recentClicks.filter((t) => now - t < 3500);
+    recentClicks.push(now);
+
+    if (recentClicks.length >= 4) {
+      lastTap = now;
+      triggerAngrySanta(recentClicks.length);
+      return;
+    }
+
     const isDouble = now - lastTap < 340;
     lastTap = now;
     if (isDouble) {
@@ -1147,6 +1557,24 @@
     if (interactiveEl) {
       reactToMoment();
     }
+  });
+
+  // Expose opener so Footer & Contact "Ask AI Support" buttons open Santa AI Bot directly
+  window.BFW_OPEN_SANTA_AI = () => {
+    if (isBotEnabledByAdmin()) openChat();
+  };
+
+  // Live sync whenever Admin toggles Santa AI Chatbot ON/OFF
+  applyAdminBotVisibility();
+  window.addEventListener("storage", (e) => {
+    if (e.key === SANTA_BOT_KEY) {
+      applyAdminBotVisibility();
+      syncBotScrollVisibility();
+    }
+  });
+  window.addEventListener("bfw:santa-toggle", () => {
+    applyAdminBotVisibility();
+    syncBotScrollVisibility();
   });
 
   // Start always-animated walk & run motion immediately!

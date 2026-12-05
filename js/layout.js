@@ -286,7 +286,7 @@
           "</div>" +
           '<div class="footer__top-tags">' +
             '<span class="footer__tag">Est. 1999 · 25+ Years</span>' +
-            '<span class="footer__tag">100% Real Handmade Photos</span>' +
+            '<span class="footer__tag">Small-Batch Artisanal Craft</span>' +
             '<span class="footer__tag">Wedding &amp; Festival Bulk Orders</span>' +
           "</div>" +
         "</div>" +
@@ -315,6 +315,7 @@
           '<div class="footer__col">' +
             '<h2 class="footer__title" data-i18n="footer_help_title">Help Center &amp; Direct Support</h2>' +
             '<ul class="footer__list footer__wa-links">' +
+              '<li><button type="button" class="footer__dev-btn" data-open-support>' + ICON.shield + '<span>Ask AI Support Assistant</span></button></li>' +
               '<li><a href="' + waLink("Hello Blooms & Flame Wax Help Center! I need help with a requirement:") + '" target="_blank" rel="noopener noreferrer">' + ICON.whatsapp + "<span>Help Center &amp; Product Guidance</span></a></li>" +
               '<li><a href="' + waLink("Hello Blooms & Flame Wax! I have a Custom Candle requirement:") + '" target="_blank" rel="noopener noreferrer">' + ICON.whatsapp + "<span>Custom Colour &amp; Fragrance Orders</span></a></li>" +
               '<li><a href="' + waLink("Hello Blooms & Flame Wax! I have a Wedding / Bulk Gifting requirement:") + '" target="_blank" rel="noopener noreferrer">' + ICON.whatsapp + "<span>Wedding Tamboolam &amp; Event Bulk Gifts</span></a></li>" +
@@ -395,6 +396,19 @@
       bmdModal.addEventListener("click", function (ev) { if (ev.target === bmdModal) closeBmd(); });
       document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && bmdModal.classList.contains("is-open")) closeBmd(); });
     }
+
+    // Wire [data-open-support] buttons directly to the existing Santa AI Bot
+    document.addEventListener("click", function (ev) {
+      if (ev.target.closest("[data-open-support]")) {
+        ev.preventDefault();
+        if (typeof window.BFW_OPEN_SANTA_AI === "function") {
+          window.BFW_OPEN_SANTA_AI();
+        } else {
+          var trigger = document.getElementById("christmas-santa-trigger");
+          if (trigger) trigger.click();
+        }
+      }
+    });
   }
 
   updateCopyrightYear();
