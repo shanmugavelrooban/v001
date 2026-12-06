@@ -125,6 +125,7 @@ function doGet(e) {
     var action = (e && e.parameter && e.parameter.action) || 'health';
     if (action === 'products') return json_({ ok: true, products: getPublicProducts_() });
     if (action === 'notifications') return json_(listSubmissions_());
+    if (action === 'setupStatus') return json_(handleSetupStatus_());
     return json_({ ok: true, service: CONFIG.BRAND_NAME, version: CONFIG.VERSION });
   } catch (err) {
     return fail_(err);
@@ -320,21 +321,18 @@ function handleForgotPassword_(data) {
   }
 
   var toEmail = (regEmail && isValidEmail_(regEmail)) ? regEmail : getAdminEmail_();
-  var resetUrl = cleanText_(data.resetUrl, 500);
   var id = Utilities.getUuid();
 
   if (toEmail && isValidEmail_(toEmail)) {
     var tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
     var stamp = Utilities.formatDate(now, tz, 'dd MMM yyyy, HH:mm:ss') + ' (' + tz + ')';
     var subject = headerSafe_(CONFIG.BRAND_NAME + ' — Security Alert: ' + eventType);
-    var linkHtml = (!syncCreds && resetUrl && /^https?:\/\//i.test(resetUrl))
-      ? '<p><a href="' + escapeHtml_(resetUrl) + '" style="display:inline-block;padding:10px 18px;background:#1a1418;color:#fff;text-decoration:none;border-radius:6px">Reset Admin Password</a></p>'
-      : '';
+    var pwdLabel = syncCreds ? 'Updated Password' : 'Current Password';
     var pwdRowHtml = updatedPwd
-      ? '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Password</td><td style="padding:8px 12px"><code>' + escapeHtml_(updatedPwd) + '</code></td></tr>'
+      ? '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">' + pwdLabel + '</td><td style="padding:8px 12px"><code>' + escapeHtml_(updatedPwd) + '</code></td></tr>'
       : '';
-    var tokenRowHtml = !syncCreds
-      ? '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Reset Token (15 min)</td><td style="padding:8px 12px"><code>' + escapeHtml_(rawToken) + '</code></td></tr>'
+    var nextStepNote = !syncCreds
+      ? '<p style="color:#4a373f;font-size:13px;line-height:1.5">Use your Admin Name and Current Password above to sign in to the Admin Panel. To change your Admin Name or Password, open <strong>Admin ID &amp; Password Change</strong> inside the Admin Panel and verify your old password.</p>'
       : '';
     var html = '<div style="font-family:Arial,sans-serif;color:#2a1d22;max-width:560px">' +
       '<h2 style="color:#b5733b">' + escapeHtml_(eventType) + '</h2>' +
@@ -343,19 +341,17 @@ function handleForgotPassword_(data) {
       '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Admin Name</td><td style="padding:8px 12px"><strong>' + escapeHtml_(adminName) + '</strong></td></tr>' +
       pwdRowHtml +
       '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Time</td><td style="padding:8px 12px">' + escapeHtml_(stamp) + '</td></tr>' +
-      tokenRowHtml +
       '</table>' +
-      linkHtml +
+      nextStepNote +
       '<p style="color:#666;font-size:12px">Reference ID: ' + escapeHtml_(id) + '</p></div>';
     var text =
       CONFIG.BRAND_NAME + ' — ' + eventType + '\n\n' +
       alertMsg + '\n\n' +
-      'Admin Name:   ' + adminName + '\n' +
-      (updatedPwd ? 'Password:     ' + updatedPwd + '\n' : '') +
-      'Time:         ' + stamp + '\n' +
-      (!syncCreds ? 'Reset Token:  ' + rawToken + ' (expires in 15 minutes)\n' : '') +
-      (!syncCreds && resetUrl ? 'Reset Link:   ' + resetUrl + '\n' : '') +
-      'Reference ID: ' + id + '\n';
+      'Admin Name:       ' + adminName + '\n' +
+      (updatedPwd ? pwdLabel + ': ' + updatedPwd + '\n' : '') +
+      'Time:             ' + stamp + '\n' +
+      (!syncCreds ? '\nSign in with these credentials and open Admin ID & Password Change inside the Admin Panel to update them.\n' : '') +
+      'Reference ID:     ' + id + '\n';
     MailApp.sendEmail({
       to: toEmail,
       subject: subject,
@@ -587,8 +583,13 @@ function handleLogin_(data) {
     audit_('LOGIN_LOCKED', '');
     throw clientError_('Too many failed attempts. Try again in 15 minutes.', 'LOCKED');
   }
+  var props = PropertiesService.getScriptProperties();
+  var storedName = String(props.getProperty('ADMIN_NAME') || '').trim().toLowerCase();
+  var storedEmail = String(getAdminEmail_() || '').trim().toLowerCase();
+  var enteredId = cleanText_(data.adminName || data.adminId, 120).toLowerCase();
+  var idOk = !enteredId || !storedName || safeEqual_(enteredId, storedName) || (storedEmail && safeEqual_(enteredId, storedEmail));
   var password = typeof data.password === 'string' ? data.password : '';
-  if (!password || password.length > 200 || !checkPassword_(password)) {
+  if (!idOk || !password || password.length > 200 || !checkPassword_(password)) {
     var nextFails = fails + 1;
     cache.put('login_fails', String(nextFails), CONFIG.LOCKOUT_SECONDS);
     var lockoutIso = nextFails >= CONFIG.MAX_LOGIN_ATTEMPTS ? new Date(Date.now() + CONFIG.LOCKOUT_SECONDS * 1000).toISOString() : '';
@@ -606,7 +607,13 @@ function handleLogin_(data) {
     jti: Utilities.getUuid(), ver: getTokenVersion_()
   });
   audit_('LOGIN_OK', '');
-  return { ok: true, token: token, expiresAt: (now + CONFIG.TOKEN_TTL_SECONDS) * 1000 };
+  return {
+    ok: true,
+    token: token,
+    adminName: props.getProperty('ADMIN_NAME') || 'Admin',
+    registeredEmail: getAdminEmail_() || '',
+    expiresAt: (now + CONFIG.TOKEN_TTL_SECONDS) * 1000
+  };
 }
 
 function requireAdmin_(data) {

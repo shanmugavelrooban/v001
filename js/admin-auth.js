@@ -619,6 +619,57 @@
       });
     }
 
+    /** Hydrates local encrypted account after server-verified login on a new browser/device. */
+    function hydrateAccountFromServer(input) {
+      var nameV = validateAdminName((input && input.adminName) || "Admin");
+      var emailV = validateEmail((input && input.registeredEmail) || "");
+      var pwd = String((input && input.password) || "");
+      if (!pwd) return Promise.resolve({ ok: false, code: "VALIDATION", error: "Password required." });
+      var recKey = toB64Url(randomBytes(32));
+      return Promise.all([
+        hashPassword(pwd, null, iterations),
+        encryptRecovery(pwd, recKey)
+      ]).then(function (pair) {
+        var nowIso = new Date(nowFn()).toISOString();
+        var account = {
+          adminId: randomUuid(),
+          adminName: nameV.ok ? nameV.value : "Admin",
+          passwordHash: pair[0],
+          recoveryKey: recKey,
+          recoveryCipher: pair[1],
+          registeredEmail: emailV.ok ? emailV.value : "",
+          setupCompleted: true,
+          failedLoginAttempts: 0,
+          lockoutUntil: null,
+          passwordUpdatedAt: nowIso,
+          createdAt: nowIso,
+          lastLoginAt: nowIso,
+          tokenVersion: 1,
+          resetTokenHash: null,
+          resetTokenExpiresAt: null,
+          resetTokenUsed: false
+        };
+        writeAccount(account);
+        wipeLegacyPlaintext();
+        var iat = Math.floor(nowFn() / 1000);
+        return signSession({
+          iss: "bfw-admin-auth",
+          aud: "bfw-admin",
+          sub: account.adminId,
+          name: account.adminName,
+          role: "admin",
+          ver: account.tokenVersion,
+          iat: iat,
+          exp: iat + SESSION_TTL_SEC
+        }, getSessionSecret()).then(function (token) {
+          sessionStore.setItem("bfw_admin_jws", token);
+          var csrf = getCsrfToken();
+          appendAudit("LOGIN_SUCCESS", "hydrated_from_server");
+          return { ok: true, token: token, csrfToken: csrf, adminName: account.adminName, registeredEmail: account.registeredEmail };
+        });
+      });
+    }
+
     function getAccountSummary() {
       var acc = readAccount();
       if (!acc) return null;
@@ -657,6 +708,7 @@
     return {
       isSetupCompleted: isSetupCompleted,
       completeInitialSetup: completeInitialSetup,
+      hydrateAccountFromServer: hydrateAccountFromServer,
       login: login,
       getCurrentSession: getCurrentSession,
       logout: logout,
