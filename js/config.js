@@ -14,7 +14,7 @@
   // Example: "https://script.google.com/macros/s/AKfycbx.../exec"
   // =========================================================================
   var CONFIG_DATA = {
-    APPS_SCRIPT_WEB_APP_URL: "https://script.google.com/macros/s/AKfycbyq5kdlTrnd5IqfM19K6qsqQRHgva25wIF2Kk7rIj8_akSLV2b47zUkEbKbDz1-Hxjw/exec",
+    APPS_SCRIPT_WEB_APP_URL: "https://script.google.com/macros/s/AKfycbzOJnZV4DeeIOc_6gTRMXiVwgywmxZD_EHKvlSSi36C8yjfo7PYofl0pwPkdRARwp7x/exec",
     VERSION: "1.1.0",
     WHATSAPP_NUMBER: "917871326620",
     REQUEST_TIMEOUT_MS: 15000,

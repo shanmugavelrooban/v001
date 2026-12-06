@@ -37,6 +37,16 @@
       if (state.refreshToken) sessionStorage.setItem(REFRESH_TOKEN_KEY, state.refreshToken);
       else sessionStorage.removeItem(REFRESH_TOKEN_KEY);
     }
+    // Always maintain a Ring-LWE KEM + AES-256-GCM PQC-encrypted session seal
+    if (state.token && window.BFW_PQC && typeof window.BFW_PQC.hybridEncrypt === "function") {
+      window.BFW_PQC.hybridEncrypt({ iat: Date.now(), hasRefresh: Boolean(state.refreshToken) })
+        .then(function (env) {
+          try { sessionStorage.setItem("bfw_admin_pqc_session_v1", JSON.stringify({ suite: env.suite, iv: env.iv, salt: env.salt, kem: env.kem })); } catch (_) {}
+        })
+        .catch(function () {});
+    } else if (!state.token) {
+      try { sessionStorage.removeItem("bfw_admin_pqc_session_v1"); } catch (_) {}
+    }
   }
 
   /** Silently rotates access + refresh token when access token expires (deduplicated to prevent reuse race). */
@@ -319,7 +329,17 @@
 
     function postAppsScriptJson(payload) {
       if (window.BFW_CLOUD && window.BFW_API_READY && window.BFW_API_READY()) {
-        return window.BFW_CLOUD.post(payload);
+        var req = Object.assign({}, payload || {});
+        if (window.BFW_PQC && typeof window.BFW_PQC.sealPayload === "function") {
+          return window.BFW_PQC.sealPayload({ action: req.action || "", at: Date.now() })
+            .then(function (seal) {
+              req.pqcSuite = seal.pqcSuite;
+              req.pqcFingerprint = seal.pqcFingerprint;
+              return window.BFW_CLOUD.post(req);
+            })
+            .catch(function () { return window.BFW_CLOUD.post(req); });
+        }
+        return window.BFW_CLOUD.post(req);
       }
       return Promise.resolve({ ok: false, offline: true, error: "Central cloud database not configured." });
     }

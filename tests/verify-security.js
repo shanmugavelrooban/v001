@@ -113,7 +113,8 @@ function createAppsScriptSandbox() {
       })
     },
     Utilities: {
-      DigestAlgorithm: { SHA_256: "sha256" },
+      DigestAlgorithm: { SHA_256: "sha256", SHA_512: "sha512" },
+      MacAlgorithm: { HMAC_SHA_256: "sha256", HMAC_SHA_512: "sha512" },
       getUuid: () => crypto.randomUUID(),
       sleep: () => {},
       formatDate: (d) => new Date(d).toISOString(),
@@ -126,8 +127,10 @@ function createAppsScriptSandbox() {
       base64DecodeWebSafe: (str) => Buffer.from(str.replace(/-/g, "+").replace(/_/g, "/"), "base64"),
       computeHmacSha256Signature: (value, key) =>
         crypto.createHmac("sha256", Buffer.from(String(key), "utf8")).update(Buffer.from(String(value), "utf8")).digest(),
-      computeDigest: (_alg, value) =>
-        Array.from(crypto.createHash("sha256").update(Buffer.from(String(value), "utf8")).digest())
+      computeHmacSignature: (alg, value, key) =>
+        crypto.createHmac(alg === "sha512" ? "sha512" : "sha256", Buffer.from(String(key), "utf8")).update(Buffer.from(String(value), "utf8")).digest(),
+      computeDigest: (alg, value) =>
+        Array.from(crypto.createHash(alg === "sha512" ? "sha512" : "sha256").update(Buffer.from(String(value), "utf8")).digest())
     }
   };
 
@@ -177,6 +180,9 @@ test("2. JWS (HS256) login issues RFC 7515 compact token & rejects wrong passwor
   assert.strictEqual(good.ok, true);
   assert.strictEqual(typeof good.token, "string");
   assert.strictEqual(good.token.split(".").length, 3);
+  const hdr = JSON.parse(Buffer.from(good.token.split(".")[0], "base64url").toString("utf8"));
+  assert.strictEqual(hdr.alg, "HS512", "JWS must use quantum-safe HS512");
+  assert.strictEqual(hdr.pqc, "PQC-HYBRID-LWE256-AES256GCM-SHA512", "JWS header must bind PQC suite");
   adminToken = good.token;
 });
 
