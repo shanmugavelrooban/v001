@@ -210,6 +210,9 @@
         : Promise.resolve();
 
       sealPromise.then(function () {
+        if (window.BFW_CLOUD && typeof window.BFW_CLOUD.post === "function") {
+          return window.BFW_CLOUD.post(payload);
+        }
         return sendToAppsScript(CFG.APPS_SCRIPT_WEB_APP_URL, payload, CFG.REQUEST_TIMEOUT_MS);
       })
         .then(function (data) {

@@ -17,69 +17,46 @@
   var auth = AUTH_LIB.createAuthService();
   var CATS = Object.assign({}, window.BFW_CATEGORIES || {});
   var TOKEN_KEY = "bfw_admin_jws";
-  var ENQUIRIES_KEY = "bfw_enquiries_v1";
+  var REFRESH_TOKEN_KEY = "bfw_admin_refresh_jws";
 
   var state = {
     token: sessionStorage.getItem(TOKEN_KEY) || "",
+    refreshToken: sessionStorage.getItem(REFRESH_TOKEN_KEY) || "",
     products: [],
     submissions: []
   };
 
-  function b64urlFromBytes(bytes) {
-    var bin = "";
-    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  }
-  function b64urlEncodeString(str) {
-    return b64urlFromBytes(new TextEncoder().encode(str));
-  }
-  function b64urlDecodeString(str) {
-    var pad = str.length % 4 ? "====".slice(str.length % 4) : "";
-    var b64 = (str + pad).replace(/-/g, "+").replace(/_/g, "/");
-    var bin = atob(b64);
-    var bytes = new Uint8Array(bin.length);
-    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return new TextDecoder().decode(bytes);
+  var refreshInFlightPromise = null;
+
+  function setTokensGlobal(accessTok, refreshTok) {
+    state.token = accessTok || "";
+    if (state.token) sessionStorage.setItem(TOKEN_KEY, state.token);
+    else sessionStorage.removeItem(TOKEN_KEY);
+    if (refreshTok !== undefined) {
+      state.refreshToken = refreshTok || "";
+      if (state.refreshToken) sessionStorage.setItem(REFRESH_TOKEN_KEY, state.refreshToken);
+      else sessionStorage.removeItem(REFRESH_TOKEN_KEY);
+    }
   }
 
-  function getLocalSecret() {
-    var s = sessionStorage.getItem(LOCAL_SECRET_KEY);
-    if (!s) {
-      var arr = new Uint8Array(32);
-      crypto.getRandomValues(arr);
-      s = b64urlFromBytes(arr);
-      sessionStorage.setItem(LOCAL_SECRET_KEY, s);
+  /** Silently rotates access + refresh token when access token expires (deduplicated to prevent reuse race). */
+  function trySilentRefresh() {
+    if (!state.refreshToken || !window.BFW_CLOUD || !window.BFW_API_READY || !window.BFW_API_READY()) {
+      return Promise.resolve(false);
     }
-    return s;
-  }
-
-  function signLocalJws(claims) {
-    if (PQC && typeof PQC.signPqcJws === "function") {
-      return PQC.signPqcJws(claims, getLocalSecret());
-    }
-    var header = b64urlEncodeString(JSON.stringify({ alg: "HS256", typ: "JWT" }));
-    var payload = b64urlEncodeString(JSON.stringify(claims));
-    var signingInput = header + "." + payload;
-    var enc = new TextEncoder();
-    return crypto.subtle
-      .importKey("raw", enc.encode(getLocalSecret()), { name: "HMAC", hash: "SHA-256" }, false, ["sign"])
-      .then(function (key) { return crypto.subtle.sign("HMAC", key, enc.encode(signingInput)); })
-      .then(function (sig) { return signingInput + "." + b64urlFromBytes(new Uint8Array(sig)); });
-  }
-
-  function decodeJwsClaims(token) {
-    if (!token || typeof token !== "string") return null;
-    var parts = token.split(".");
-    if (parts.length !== 3) return null;
-    try {
-      var header = JSON.parse(b64urlDecodeString(parts[0]));
-      var claims = JSON.parse(b64urlDecodeString(parts[1]));
-      if (!header || (header.alg !== "HS512" && header.alg !== "HS256") || header.typ !== "JWT") return null;
-      if (!claims || typeof claims.exp !== "number" || claims.exp * 1000 <= Date.now()) return null;
-      return { header: header, claims: claims };
-    } catch (e) {
-      return null;
-    }
+    if (refreshInFlightPromise) return refreshInFlightPromise;
+    refreshInFlightPromise = window.BFW_CLOUD.post({ action: "refresh", refreshToken: state.refreshToken })
+      .then(function (res) {
+        if (res && res.ok && res.token) {
+          setTokensGlobal(res.token, res.refreshToken || "");
+          return true;
+        }
+        setTokensGlobal("", "");
+        return false;
+      })
+      .catch(function () { return false; })
+      .finally(function () { refreshInFlightPromise = null; });
+    return refreshInFlightPromise;
   }
 
   /**
@@ -150,15 +127,23 @@
     });
   }
 
-  function apiPost(payload) {
-    payload = Object.assign({}, payload || {});
-    payload.token = state.token;
+  function apiPost(payload, _retried) {
+    var req = Object.assign({}, payload || {});
+    req.token = state.token;
     if (window.BFW_CLOUD && window.BFW_API_READY && window.BFW_API_READY()) {
-      return window.BFW_CLOUD.post(payload);
+      return window.BFW_CLOUD.post(req).then(function (res) {
+        if (!_retried && res && res.code === "AUTH" && state.refreshToken) {
+          return trySilentRefresh().then(function (refreshed) {
+            if (!refreshed) return res;
+            return apiPost(payload, true);
+          });
+        }
+        return res;
+      });
     }
     var url = CFG.APPS_SCRIPT_WEB_APP_URL;
     if (!url) return Promise.resolve({ ok: false, offline: true });
-    return sendViaContactProcess(url, payload, CFG.REQUEST_TIMEOUT_MS);
+    return sendViaContactProcess(url, req, CFG.REQUEST_TIMEOUT_MS);
   }
 
   /* Legacy PQC/plaintext helpers replaced by standard Web Crypto BFW_ADMIN_AUTH (js/admin-auth.js) */
@@ -282,10 +267,8 @@
       showBoxStatus(loginStatus, type, msg);
     }
 
-    function setToken(token) {
-      state.token = token || "";
-      if (state.token) sessionStorage.setItem(TOKEN_KEY, state.token);
-      else sessionStorage.removeItem(TOKEN_KEY);
+    function setToken(token, refreshToken) {
+      setTokensGlobal(token, refreshToken);
     }
 
     var serverSetupCompleted = false;
@@ -311,8 +294,8 @@
 
     function showDashboard() {
       var live = refreshApiStatus();
-      var verifyPromise = (live && state.token && window.BFW_CLOUD)
-        ? window.BFW_CLOUD.post({ action: "verify", token: state.token }).then(function (r) { return Boolean(r && r.ok); })
+      var verifyPromise = (live && (state.token || state.refreshToken) && window.BFW_CLOUD)
+        ? apiPost({ action: "verify" }).then(function (r) { return Boolean(r && r.ok); })
         : auth.getCurrentSession().then(function (s) { return Boolean(s); });
       verifyPromise.then(function (valid) {
         if (!valid) { showLogin(); return; }
@@ -325,7 +308,7 @@
 
     function showLogin(msg, msgType) {
       auth.logout();
-      setToken("");
+      setToken("", "");
       if (auth.isSetupCompleted() || serverSetupCompleted) removeSetupViewPermanently();
       else if (setupView) setupView.hidden = true;
       dashView.hidden = true;
@@ -497,18 +480,22 @@
         }
         if (adminPwdInput) adminPwdInput.value = "";
         loginStatus.className = "form-status";
-        setToken(res.token);
+        setToken(res.token, res.refreshToken || "");
         showDashboard();
       }).finally(function () {
         if (submitBtn) submitBtn.disabled = false;
       });
     });
 
-    logoutBtn.addEventListener("click", function () { showLogin("Signed out.", "info"); toast("Signed out."); });
+    logoutBtn.addEventListener("click", function () {
+      if (refreshApiStatus() && state.token) apiPost({ action: "logoutAll" }).catch(function () {});
+      showLogin("Signed out.", "info");
+      toast("Signed out.");
+    });
     if (loginLogoutBtn) {
       loginLogoutBtn.addEventListener("click", function () {
         auth.logout();
-        setToken("");
+        setToken("", "");
         if (adminIdInput) adminIdInput.value = "";
         if (adminPwdInput) adminPwdInput.value = "";
         showStatus("info", "Session cleared.");
@@ -1134,7 +1121,7 @@
         if (alreadyConfiguredOnServer) {
           serverSetupCompleted = true;
           removeSetupViewPermanently();
-          if (state.token) {
+          if (state.token || state.refreshToken) {
             showDashboard();
           } else {
             showLogin();

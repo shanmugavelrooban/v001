@@ -99,8 +99,7 @@ module.exports = async function handler(req, res) {
   try {
     if (req.method === "GET") {
       const q = req.query || {};
-      const targetBase = isAllowedTarget(q.targetUrl) ? q.targetUrl : DEFAULT_APPS_SCRIPT_URL;
-      const urlObj = new URL(targetBase);
+      const urlObj = new URL(DEFAULT_APPS_SCRIPT_URL);
       Object.keys(q).forEach((k) => {
         if (k !== "targetUrl") urlObj.searchParams.set(k, String(q[k]));
       });
@@ -111,9 +110,8 @@ module.exports = async function handler(req, res) {
 
     if (req.method === "POST") {
       const body = await readRawBody(req);
-      const targetUrl = isAllowedTarget(body.targetUrl) ? body.targetUrl : DEFAULT_APPS_SCRIPT_URL;
       const payload = body.payload && typeof body.payload === "object" ? body.payload : body;
-      const upstream = await forwardToAppsScript(targetUrl, JSON.stringify(payload || {}), 5);
+      const upstream = await forwardToAppsScript(DEFAULT_APPS_SCRIPT_URL, JSON.stringify(payload || {}), 5);
       try {
         const parsed = JSON.parse(upstream.body);
         return res.status(200).json(parsed);

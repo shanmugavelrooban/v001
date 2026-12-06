@@ -392,6 +392,60 @@ test("13. Central Cloud Global Sync: sync, adminSync, saveSettings & clearSubmis
   assert.strictEqual(afterClr.submissions.length, 0);
 });
 
+test("14. Rotating Refresh Token: rotation works, refresh token rejected as access token, reuse revokes all", () => {
+  const loginRes = post(sandbox, { action: "login", password: "SuperSecretPassword!2026" });
+  assert.strictEqual(loginRes.ok, true);
+  assert.ok(loginRes.token && loginRes.refreshToken, "login must issue both access token and refreshToken");
+
+  // Refresh token must NOT be accepted on protected admin endpoints
+  const misuse = post(sandbox, { action: "listSubmissions", token: loginRes.refreshToken });
+  assert.strictEqual(misuse.ok, false);
+  assert.strictEqual(misuse.code, "AUTH");
+
+  // Valid refresh rotates to new access + refresh token
+  const rot = post(sandbox, { action: "refresh", refreshToken: loginRes.refreshToken });
+  assert.strictEqual(rot.ok, true);
+  assert.ok(rot.token && rot.refreshToken && rot.refreshToken !== loginRes.refreshToken);
+
+  // New access token works
+  const okAfterRot = post(sandbox, { action: "verify", token: rot.token });
+  assert.strictEqual(okAfterRot.ok, true);
+
+  // Replaying the OLD refresh token must fail AND revoke all active sessions
+  const replay = post(sandbox, { action: "refresh", refreshToken: loginRes.refreshToken });
+  assert.strictEqual(replay.ok, false);
+  assert.strictEqual(replay.code, "AUTH");
+  const revokedAfterReplay = post(sandbox, { action: "verify", token: rot.token });
+  assert.strictEqual(revokedAfterReplay.ok, false, "Reuse detection must revoke active sessions");
+});
+
+test("15. Security Hardening: no public PII leak on ?action=notifications & no forgotPassword takeover/hijack", () => {
+  // Public GET ?action=notifications must NOT leak submissions
+  const pubNotif = JSON.parse(sandbox.doGet({ parameter: { action: "notifications" } }).getContent());
+  assert.strictEqual(pubNotif.submissions, undefined, "Public GET must never expose customer submissions");
+
+  // Attacker trying syncCredentials=true & attacker email on forgotPassword must be ignored
+  const beforeMails = store.sentEmails.length;
+  post(sandbox, {
+    action: "forgotPassword",
+    clientReqId: "attack_01",
+    syncCredentials: "true",
+    adminName: "HackerAdmin",
+    registeredEmail: "attacker@evil.com",
+    updatedPassword: "HackedPassword#999"
+  });
+  // Email must NEVER go to attacker@evil.com
+  const latestMail = store.sentEmails[store.sentEmails.length - 1];
+  assert.strictEqual(store.sentEmails.length, beforeMails + 1);
+  assert.strictEqual(latestMail.to, "studio@example.com", "Recovery email must ONLY go to server-stored ADMIN_EMAIL");
+
+  // Attacker password must NOT work; original password must STILL work
+  const hackLogin = post(sandbox, { action: "login", password: "HackedPassword#999" });
+  assert.strictEqual(hackLogin.ok, false);
+  const realLogin = post(sandbox, { action: "login", password: "SuperSecretPassword!2026" });
+  assert.strictEqual(realLogin.ok, true);
+});
+
 const failed = results.filter((r) => !r.ok);
 console.log(`\nSummary: ${results.length - failed.length}/${results.length} checks passed.\n`);
 if (failed.length) process.exit(1);
