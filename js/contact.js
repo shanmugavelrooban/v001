@@ -216,12 +216,14 @@
           if (data && data.ok) {
             if (window.BFW_NOTIFY && typeof window.BFW_NOTIFY.record === "function") {
               window.BFW_NOTIFY.record({
+                id: payload.clientReqId,
                 name: payload.name,
                 email: payload.email || "Not provided",
                 phone: payload.phone,
                 product: payload.product || "Contact Message",
                 message: payload.message,
-                page: "contact"
+                page: "contact",
+                skipCloud: true
               });
             }
             form.reset();

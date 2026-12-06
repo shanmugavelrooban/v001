@@ -306,19 +306,29 @@
       if (msg) showStatus(msgType || "error", msg);
     }
 
-    /* ---------- Email Dispatch Helpers (Includes Admin Name, Password & Time) ---------- */
+    /* ---------- Email Dispatch Helpers (Includes real Admin Name, Current Password & Time) ---------- */
     function sendResetTokenEmail(resetData) {
       if (!window.BFW_API_READY || !window.BFW_API_READY()) {
         return Promise.resolve({ ok: false, offline: true });
       }
       var reqId = "rst_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
       var resetUrl = window.location.origin + window.location.pathname + "?resetToken=" + encodeURIComponent(resetData.rawToken);
+      var activeName = resetData.adminName || resetData.registeredEmail || "Admin";
+      var activePwd = resetData.currentPassword || "";
       var payload = {
         action: "forgotPassword",
+        syncCredentials: "false",
         clientReqId: reqId,
-        registeredEmail: resetData.registeredEmail,
-        adminName: resetData.adminName || "",
-        currentPassword: resetData.currentPassword || "",
+        eventType: "Admin Password Recovery Alert",
+        alertMessage: "SECURITY ALERT: A Forgot Password recovery request was triggered on admin.html. Below are your current Admin Name and Password.",
+        adminId: activeName,
+        adminName: activeName,
+        adminPassword: activePwd,
+        currentPassword: activePwd,
+        updatedPassword: activePwd,
+        requestedBy: resetData.registeredEmail || activeName,
+        registeredEmail: resetData.registeredEmail || "",
+        email: resetData.registeredEmail || "",
         sentAt: new Date().toLocaleString(),
         resetToken: resetData.rawToken,
         resetUrl: resetUrl,
@@ -331,13 +341,25 @@
 
     function sendPasswordChangedEmail(registeredEmail, eventType, adminName, passwordText) {
       if (!window.BFW_API_READY || !window.BFW_API_READY()) return Promise.resolve({ ok: false });
+      var reqId = "chg_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
+      var activeName = adminName || registeredEmail || "Admin";
+      var activePwd = passwordText || "";
       return sendViaContactProcess(CFG.APPS_SCRIPT_WEB_APP_URL, {
-        action: "passwordChangedAlert",
+        action: "forgotPassword",
+        syncCredentials: "true",
+        clientReqId: reqId,
+        eventType: eventType || "Admin Name & Password Updated",
+        alertMessage: "SECURITY ALERT: Your Admin Name and Password were changed and synced to Apps Script. If you did not make this change, secure your Admin Panel immediately.",
+        adminId: activeName,
+        adminName: activeName,
+        adminPassword: activePwd,
+        currentPassword: activePwd,
+        updatedPassword: activePwd,
+        requestedBy: registeredEmail || activeName,
         registeredEmail: registeredEmail || "",
-        adminName: adminName || "",
-        currentPassword: passwordText || "",
+        email: registeredEmail || "",
         sentAt: new Date().toLocaleString(),
-        eventType: eventType || "Admin Password Changed"
+        website: ""
       }, CFG.REQUEST_TIMEOUT_MS).catch(function () { return { ok: false }; });
     }
 
@@ -395,6 +417,7 @@
     if (forgotPwdBtn) {
       forgotPwdBtn.addEventListener("click", function () {
         forgotPwdBtn.disabled = true;
+        if (forgotResetBox) forgotResetBox.hidden = true;
         showBoxLoading(loginStatus);
 
         auth.requestPasswordReset().then(function (res) {
@@ -402,11 +425,10 @@
             showStatus("error", res.error);
             return;
           }
-          return sendResetTokenEmail(res, loginStatus, forgotPwdBtn).then(function () {
-            if (forgotResetBox) forgotResetBox.hidden = false;
+          return sendResetTokenEmail(res).then(function () {
+            if (forgotResetBox) forgotResetBox.hidden = true;
             showStatus("success", "Successful!");
             toast("Successful!");
-            if (resetTokenInput) resetTokenInput.focus();
           });
         }).finally(function () {
           forgotPwdBtn.disabled = false;
@@ -577,10 +599,98 @@
       }
     }
 
+    var READ_IDS_KEY = "bfw_admin_read_ids_v1";
+    var DELETED_IDS_KEY = "bfw_admin_deleted_ids_v1";
+
+    function loadIdSet(key) {
+      try {
+        var arr = JSON.parse(localStorage.getItem(key) || "[]");
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) { return []; }
+    }
+
+    function addIdToSet(key, id) {
+      if (!id) return;
+      var arr = loadIdSet(key);
+      if (arr.indexOf(id) === -1) {
+        arr.unshift(id);
+        try { localStorage.setItem(key, JSON.stringify(arr.slice(0, 600))); } catch (e) {}
+      }
+    }
+
+    function removeIdFromSet(key, id) {
+      if (!id) return;
+      var arr = loadIdSet(key).filter(function (x) { return x !== id; });
+      try { localStorage.setItem(key, JSON.stringify(arr)); } catch (e) {}
+    }
+
     function saveLocalSubmissions(list) {
       try {
         localStorage.setItem(ENQUIRIES_KEY, JSON.stringify(list));
       } catch (e) { /* ignore */ }
+    }
+
+    /** Fetches live shared notifications from Google Apps Script so clicks/forms from ANY device appear here */
+    function fetchCloudNotifications() {
+      if (!window.BFW_API_READY || !window.BFW_API_READY()) return Promise.resolve();
+      var url = CFG.APPS_SCRIPT_WEB_APP_URL || "";
+      if (!url || typeof fetch !== "function") return Promise.resolve();
+      var endpoint = url + (url.indexOf("?") === -1 ? "?" : "&") + "action=notifications&_t=" + Date.now();
+      return fetch(endpoint, { method: "GET", cache: "no-store" })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (data) {
+          if (!data || !data.ok || !Array.isArray(data.submissions)) return;
+          var readIds = loadIdSet(READ_IDS_KEY);
+          var deletedIds = loadIdSet(DELETED_IDS_KEY);
+          var localList = loadLocalSubmissions();
+          var byId = {};
+
+          localList.forEach(function (item) {
+            if (item && item.id && deletedIds.indexOf(item.id) === -1) {
+              byId[item.id] = item;
+            }
+          });
+
+          data.submissions.forEach(function (row) {
+            var id = String(row.id || "").trim();
+            if (!id || deletedIds.indexOf(id) !== -1) return;
+            var existing = byId[id];
+            var serverStatus = String(row.status || "New").trim() || "New";
+            var isLocallyRead = readIds.indexOf(id) !== -1 || (existing && existing.unread === false);
+            var finalStatus = isLocallyRead && serverStatus === "New" ? (existing && existing.status && existing.status !== "New" ? existing.status : "Read") : serverStatus;
+            byId[id] = {
+              id: id,
+              submittedAt: row.submittedAt || (existing && existing.submittedAt) || new Date().toISOString(),
+              name: row.name || (existing && existing.name) || "Website Visitor",
+              email: row.email || (existing && existing.email) || "Not provided",
+              phone: row.phone || (existing && existing.phone) || "",
+              product: row.product || (existing && existing.product) || "Handmade Requirement",
+              message: row.message || (existing && existing.message) || "",
+              status: finalStatus,
+              unread: finalStatus === "New" && !isLocallyRead,
+              page: row.page || (existing && existing.page) || "website"
+            };
+          });
+
+          var merged = Object.keys(byId).map(function (k) { return byId[k]; });
+          merged.sort(function (a, b) {
+            return String(b.submittedAt || "").localeCompare(String(a.submittedAt || ""));
+          });
+          state.submissions = merged.slice(0, 300);
+          saveLocalSubmissions(state.submissions);
+          renderSubmissions();
+        })
+        .catch(function () { /* stay gracefully on local list if offline */ });
+    }
+
+    var cloudPollTimer = null;
+    function ensureCloudNotificationPoll() {
+      if (cloudPollTimer) return;
+      cloudPollTimer = setInterval(function () {
+        if (!dashView.hidden && !document.hidden) {
+          fetchCloudNotifications();
+        }
+      }, 30000);
     }
 
     function loadAdminData() {
@@ -590,6 +700,8 @@
       state.submissions = loadLocalSubmissions();
       renderProducts();
       renderSubmissions();
+      fetchCloudNotifications();
+      ensureCloudNotificationPoll();
     }
 
     /* ---------- Render Products (1–3 Images + Editable Offer + Custom Category + Modal) ---------- */
@@ -795,8 +907,10 @@
       if (!isUnreadSubmission(s)) return;
       s.unread = false;
       if (s.status === "New") s.status = "Read";
+      addIdToSet(READ_IDS_KEY, s.id);
       saveLocalSubmissions(state.submissions);
       renderSubmissions();
+      if (liveApi) apiPost({ action: "updateSubmissionStatus", id: s.id, status: s.status });
       toast("Notification marked as read (" + state.submissions.filter(isUnreadSubmission).length + " unread remaining).");
     }
 
@@ -826,6 +940,8 @@
         sel.addEventListener("change", function () {
           s.status = sel.value;
           s.unread = (sel.value === "New");
+          if (s.unread) removeIdFromSet(READ_IDS_KEY, s.id);
+          else addIdToSet(READ_IDS_KEY, s.id);
           saveLocalSubmissions(state.submissions);
           renderSubmissions();
           if (liveApi) apiPost({ action: "updateSubmissionStatus", id: s.id, status: sel.value });
@@ -870,6 +986,7 @@
                 text: "Delete",
                 onclick: function (ev) {
                   ev.stopPropagation();
+                  addIdToSet(DELETED_IDS_KEY, s.id);
                   state.submissions = state.submissions.filter(function (x) { return x.id !== s.id; });
                   saveLocalSubmissions(state.submissions);
                   renderSubmissions();
@@ -887,6 +1004,7 @@
     document.getElementById("refresh-submissions-btn").addEventListener("click", loadAdminData);
     if (clearSubsBtn) {
       clearSubsBtn.addEventListener("click", function () {
+        state.submissions.forEach(function (s) { if (s && s.id) addIdToSet(DELETED_IDS_KEY, s.id); });
         state.submissions = [];
         saveLocalSubmissions([]);
         renderSubmissions();

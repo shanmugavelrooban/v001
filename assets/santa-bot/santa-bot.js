@@ -1,32 +1,26 @@
 /* =========================================================
-   Blooms & Flame Wax — Always-Animated Santa AI Bot (santa-bot.js)
-   • Always visible & continuously animated (Walk + Run motion loop)
-   • Interactive AI Assistant powered by Blooms & Flame Wax catalogue
-   • Expressive poses, sparkles, gift bursts & Christmas Greeting Card
+   Blooms & Flame Wax — Lexa 3D Canvas AI Bot (santa-bot.js)
+   • Procedural 3D-style Chibi Robot with Santa Hat & Snowflake Scarf
+   • Home Cottage + Glowing Dotted Path + "Go Home / Call Bot" Walk Lifecycle
+   • 12 Animated Visor Emotions + Mouse-Tracking Eyes + Over-Click Angry Mode
+   • Preserves fixed Black & White monochrome chat drawer, close/inert fix,
+     9-language auto-sync, Admin ON/OFF toggle & Blooms & Flame Wax AI Brain
    ========================================================= */
 (() => {
   "use strict";
-  if (document.getElementById("christmas-santa-widget")) return;
+  if (document.getElementById("bfw-lexa-canvas") || document.getElementById("santa-ai-panel")) return;
 
+  const SANTA_BOT_KEY = "bfw_santa_bot_enabled";
   const scriptUrl = (document.currentScript && document.currentScript.src) || window.location.href;
-  const asset = (rel) => new URL(rel, scriptUrl).href;
+  const assetUrl = (rel) => new URL(rel, scriptUrl).href;
 
-  const POSES = {
-    base: asset("santa-mascot.png"),
-    hi: asset("poses/santa-hi.png"),
-    jump: asset("poses/santa-jump.png"),
-    winkGift: asset("poses/santa-wink-gift.png"),
-    dance: asset("poses/santa-dance.png"),
-    scroll: asset("poses/santa-scroll.png"),
-    party: asset("poses/santa-party.png"),
-    secret: asset("poses/santa-secret.png"),
-    walk: asset("santa-walk.gif"),
-    walkPose: asset("poses/santa-walk.png"),
-    cheer: asset("poses/santa-cheer.png"),
-    angry: asset("poses/santa-angry.png")
-  };
-  Object.values(POSES).forEach((src) => { const im = new Image(); im.src = src; });
-
+  // Preload transparent Santa Claus companion poses for the open chat box border duo!
+  const CLAUS_IMGS = {};
+  [["hi", "poses/santa-hi.png"], ["angry", "poses/santa-angry.png"], ["gift", "poses/santa-wink-gift.png"], ["party", "poses/santa-party.png"]].forEach(([k, rel]) => {
+    const im = new Image();
+    im.src = assetUrl(rel);
+    CLAUS_IMGS[k] = im;
+  });
   const STORE = {
     name: "Blooms & Flame Wax",
     phone: "+91 78713 26620",
@@ -35,50 +29,26 @@
     est: "1999"
   };
 
-  const GREETING_CARDS = [
-    {
-      badge: "Christmas Greeting Card",
-      img: POSES.winkGift,
-      title: "Merry Christmas from Blooms & Flame Wax!",
-      msg: "Ho Ho Ho! May your home glow with handcrafted floral candles, cozy warmth, and joyful holiday moments from our Kattangudi studio."
-    },
-    {
-      badge: "Holiday Gift Surprise",
-      img: POSES.party,
-      title: "Warmest Festive Wishes!",
-      msg: "Looking for Christmas return gifts, festive candle hampers, or custom colours? Our handmade team is ready to craft them with care."
-    }
-  ];
-
-  const ROAM_GREETINGS = [
-    "Ho Ho Ho! Tap me to chat with Santa AI! ",
-    "Looking for a floral candle or gift box? Ask me! ",
-    "Hand-poured in Kattangudi since 1999! ",
-    "Need wedding or Christmas return gifts? I can help! "
-  ];
-
-  const WAYPOINT_POSES = [
-    { pose: POSES.hi, anim: "is-waving", emote: "" },
-    { pose: POSES.cheer, anim: "is-jumping", emote: "" },
-    { pose: POSES.winkGift, anim: "is-bouncing", emote: "" },
-    { pose: POSES.dance, anim: "is-dancing", emote: "" }
-  ];
-
-  const QUICK_CHIPS = [
-    { label: " Popular Candles", query: "Show me popular candles" },
-    { label: " Gift Ideas", query: "Suggest Christmas and return gift candles" },
-    { label: " Bulk / Wedding", query: "Tell me about custom wedding and bulk orders" },
-    { label: " Location & Contact", query: "Where are you located and how to contact?" },
-    { label: " Make Santa Run!", query: "run" },
-    { label: "⏸ Stop Santa", query: "stop" }
-  ];
-
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const isHomePage = (document.body && document.body.getAttribute("data-page")) === "home";
+
+  function isBotEnabledByAdmin() {
+    try { return localStorage.getItem(SANTA_BOT_KEY) !== "false"; } catch (_) { return true; }
+  }
+
+  function buildWhatsAppUrl(text) {
+    return `https://wa.me/${STORE.whatsapp}?text=${encodeURIComponent(text)}`;
+  }
 
   function getProducts() {
-    if (Array.isArray(window.BFW_PRODUCTS) && window.BFW_PRODUCTS.length) {
-      return window.BFW_PRODUCTS;
-    }
+    try {
+      const saved = JSON.parse(localStorage.getItem("bfw_admin_products") || "null");
+      if (Array.isArray(saved) && saved.length) {
+        const visible = saved.filter((p) => p && p.visible !== false);
+        if (visible.length) return visible;
+      }
+    } catch (_) {}
+    if (Array.isArray(window.BFW_PRODUCTS) && window.BFW_PRODUCTS.length) return window.BFW_PRODUCTS;
     return [
       { id: "aqua-rose", name: "Aqua Rose Bloom", category: "floral", badge: "Signature", featured: true, image: "assets/images/products/aqua-rose.jpg", description: "Full-petal rose sculpted in calm turquoise wax." },
       { id: "god-of-love", name: "God of Love Couple Rose", category: "love", badge: "Gift pick", featured: true, image: "assets/images/products/god-of-love.jpg", description: "Romantic couple beneath a blooming rose for weddings & anniversaries." },
@@ -99,204 +69,137 @@
     }));
   }
 
-  function buildWhatsAppUrl(text) {
-    return `https://wa.me/${STORE.whatsapp}?text=${encodeURIComponent(text)}`;
-  }
-
-  /* ---------------- 1. Build Roaming Santa Widget ---------------- */
-  const root = document.createElement("div");
-  root.id = "christmas-santa-widget";
-  root.innerHTML = `
-    <div id="christmas-santa-message" role="status" aria-live="polite">
-      <span class="santa-msg-text">Ho Ho Ho! Tap me to chat with Santa AI! </span>
-      <button type="button" class="santa-bubble-cta" data-open-santa-ai>Ask Santa AI </button>
-    </div>
-    <button id="christmas-santa-trigger" type="button" aria-label="Open Santa AI Assistant">
-      <span id="christmas-santa-emotion" aria-hidden="true"></span>
-      <img src="${POSES.walk}" alt="Animated Santa AI Bot walking and running" />
-    </button>`;
-  document.body.appendChild(root);
-
-  /* ---------------- 2. Build Santa AI Chat Panel ---------------- */
-  const aiPanel = document.createElement("aside");
-  aiPanel.id = "santa-ai-panel";
-  aiPanel.setAttribute("role", "dialog");
-  aiPanel.setAttribute("aria-label", "Santa AI Assistant");
-  aiPanel.setAttribute("aria-hidden", "true");
-  aiPanel.inert = true;
-  aiPanel.innerHTML = `
-    <div class="santa-ai-header">
-      <div class="santa-ai-brand">
-        <img class="santa-ai-avatar" id="santa-ai-avatar" src="${POSES.hi}" alt="Santa AI Avatar" />
-        <div class="santa-ai-title-wrap">
-          <h3 class="santa-ai-title">Santa AI Bot</h3>
-          <div class="santa-ai-sub">
-            <span class="santa-ai-dot" aria-hidden="true"></span>
-            <span>Online · Blooms &amp; Flame Wax</span>
-          </div>
-        </div>
-      </div>
-      <div class="santa-ai-controls">
-        <button type="button" class="santa-ai-icon-btn" id="santa-header-stop" title="Stop or Resume Santa">⏸ Stop</button>
-        <button type="button" class="santa-ai-icon-btn" id="santa-speed-toggle" title="Toggle Santa Walk / Run speed"> Run</button>
-        <button type="button" class="santa-ai-icon-btn santa-ai-close" id="santa-ai-close" aria-label="Close Santa AI chat">&times;</button>
-      </div>
-    </div>
-    <div class="santa-ai-toolbar">
-      <label class="santa-ai-lang-wrap" for="santa-lang-select">
-        <span aria-hidden="true"></span>
-        <select class="santa-ai-lang-select" id="santa-lang-select" aria-label="Choose Santa AI language">
-          <option value="en">English</option>
-          <option value="ta">தமிழ் (Tamil)</option>
-          <option value="hi">हिन्दी (Hindi)</option>
-          <option value="te">తెలుగు (Telugu)</option>
-          <option value="ml">മലയാളം (Malayalam)</option>
-          <option value="kn">ಕನ್ನಡ (Kannada)</option>
-          <option value="mr">मराठी (Marathi)</option>
-          <option value="bn">বাংলা (Bengali)</option>
-          <option value="gu">ગુજરાતી (Gujarati)</option>
-        </select>
-      </label>
-      <button type="button" class="santa-ai-icon-btn" id="santa-theme-btn" title="Cycle Light / Auto / Dark mode"> Auto</button>
-    </div>
-    <div class="santa-ai-messages" id="santa-ai-messages" aria-live="polite"></div>
-    <div class="santa-ai-chips" id="santa-ai-chips"></div>
-    <form class="santa-ai-form" id="santa-ai-form" autocomplete="off">
-      <input type="text" class="santa-ai-input" id="santa-ai-input" placeholder="Ask about candles, gifts, or say 'run'..." aria-label="Message Santa AI" maxlength="240" />
-      <button type="submit" class="santa-ai-send" aria-label="Send message"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2L15 22L11 13L2 9L22 2Z"/></svg></button>
-    </form>`;
-  document.body.appendChild(aiPanel);
-
-  /* ---------------- 3. Build Christmas Greeting Card Modal ---------------- */
-  const cardBackdrop = document.createElement("div");
-  cardBackdrop.id = "santa-greeting-backdrop";
-  cardBackdrop.setAttribute("role", "dialog");
-  cardBackdrop.setAttribute("aria-modal", "true");
-  cardBackdrop.setAttribute("aria-labelledby", "santa-card-title");
-  cardBackdrop.innerHTML = `
-    <div class="santa-greeting-card">
-      <button class="santa-card-close" type="button" aria-label="Close greeting card">&times;</button>
-      <span class="santa-card-badge">Christmas Greeting Card</span>
-      <img class="santa-card-img" src="${POSES.winkGift}" alt="Santa with Christmas gift" />
-      <h3 class="santa-card-title" id="santa-card-title">Merry Christmas!</h3>
-      <p class="santa-card-msg"></p>
-      <div class="santa-card-actions">
-        <a class="santa-card-btn santa-card-btn--primary" href="shop.html">Explore Candles</a>
-        <a class="santa-card-btn santa-card-btn--ghost" href="contact.html">Contact Us</a>
-        <button class="santa-card-btn santa-card-btn--ghost" type="button" data-close-card>Close</button>
-      </div>
-    </div>`;
-  document.body.appendChild(cardBackdrop);
-
-  /* ---------------- 4. DOM References ---------------- */
-  const santaBtn = root.querySelector("#christmas-santa-trigger");
-  const santaImg = santaBtn.querySelector("img");
-  const emotionEl = root.querySelector("#christmas-santa-emotion");
-  const bubble = root.querySelector("#christmas-santa-message");
-  const bubbleText = root.querySelector(".santa-msg-text");
-
-  const aiAvatar = aiPanel.querySelector("#santa-ai-avatar");
-  const aiMessages = aiPanel.querySelector("#santa-ai-messages");
-  const aiChips = aiPanel.querySelector("#santa-ai-chips");
-  const aiForm = aiPanel.querySelector("#santa-ai-form");
-  const aiInput = aiPanel.querySelector("#santa-ai-input");
-  const aiClose = aiPanel.querySelector("#santa-ai-close");
-  const headerStopBtn = aiPanel.querySelector("#santa-header-stop");
-  const speedToggle = aiPanel.querySelector("#santa-speed-toggle");
-  const langSelect = aiPanel.querySelector("#santa-lang-select");
-  const themeBtn = aiPanel.querySelector("#santa-theme-btn");
-
-  /* ---------------- 4b. Main Indian Languages Pack & Theme Sync ---------------- */
+  /* ---------------- 1. Multi-Language Packs (Auto-Synced with Website) ---------------- */
   const LANG_PACK = {
     en: {
-      placeholder: "Ask in English, Tamil, Hindi, Telugu...",
-      welcome: "Ho Ho Ho!  I'm Santa AI Bot! I can talk in English, தமிழ், हिन्दी, తెలుగు, മലയാളം, ಕನ್ನಡ, मराठी, বাংলা & ગુજરાતી. Ask about handmade candles, Christmas gifts, prices, or custom orders!",
-      greet: "Ho Ho Ho! Merry Christmas!  How can I help with handmade candles or festive gifts today?",
-      candles: " Our popular hand-poured candles include Aqua Rose Bloom, Crimson Rosebud, Peony Heart, Tulip Bouquet, Mint Bubble Cube & Festive Diya Gift Box!",
-      gifts: " For Christmas & wedding return gifts, we craft custom colours, gift boxes & bulk festive hampers in our Kattangudi studio!",
-      price: " Prices vary by design & quantity — tap Contact or message us on WhatsApp (+91 78713 26620) for quick handmade quotes!",
-      contact: " Reach our Kattangudi, Tamil Nadu handmade team on WhatsApp at +91 78713 26620 or via the Contact page!",
-      fallback: " Ho Ho Ho! Ask me about popular candles, Christmas gift hampers, prices, bulk orders, or say 'walk', 'run', or 'stop'!"
+      placeholder: "Ask about candles, care, colours, or say 'go home'...",
+      welcome: "Hello! Welcome to Blooms & Flame Wax. I am your AI Candle Assistant — ask me about our top popular candles, custom colours, candle care, or gift boxes!",
+      greet: "Hi! Tap me to chat!",
+      candles: "Here are our Top 5 Popular Hand-Poured Candles from our Kattangudi studio:",
+      gifts: "We craft custom wedding, return gift, and festive candle hampers in your chosen colours — shipped across India!",
+      price: "Pricing depends on candle design and quantity. Message our makers on WhatsApp (+91 78713 26620) for an instant quote!",
+      contact: "Blooms & Flame Wax, 317 South Street, Kattangudi, Tamil Nadu. WhatsApp / Call: +91 78713 26620.",
+      fallback: "I can help with our 16 hand-poured candles, Help Center, Product Guidance, Custom Colours, Candle Care, or walk home on command!"
     },
     ta: {
-      placeholder: "தமிழில் கேளுங்கள் (மெழுகுவர்த்தி, பரிசு)...",
-      welcome: "வணக்கம்! ஹோ ஹோ ஹோ!  நான் சாண்டா AI பாட்! கட்டங்குடி கைவினை மெழுகுவர்த்திகள், கிறிஸ்துமஸ் பரிசுகள், மொத்த ஆர்டர்கள் பற்றி தமிழில் கேளுங்கள்!",
-      greet: "வணக்கம்! இனிய கிறிஸ்துமஸ் நல்வாழ்த்துக்கள்!  கைவினை மெழுகுவர்த்தி அல்லது பரிசு பெட்டிகள் வேண்டுமா?",
-      candles: " எங்கள் பிரபலமான கைவினை மெழுகுவர்த்திகள்: அக்வா ரோஸ், கிரிம்சன் ரோஸ், பியோனி ஹார்ட், டூலிப் பூங்கொத்து, பபிள் க்யூப் மற்றும் தீப பரிசுப் பெட்டி!",
-      gifts: " கிறிஸ்துமஸ், திருமண ரிட்டர்ன் கிஃப்ட் மற்றும் பண்டிகை பரிசுப் பெட்டிகள் உங்கள் விருப்ப நிறங்களில் செய்து தருகிறோம்!",
-      price: " விலை வடிவம் மற்றும் எண்ணிக்கையைப் பொறுத்து மாறும் — உடனடி விவரங்களுக்கு WhatsApp (+91 78713 26620) அல்லது தொடர்பு பக்கத்தில் கேளுங்கள்!",
-      contact: " எங்கள் கட்டங்குடி, தமிழ்நாடு குழுவை WhatsApp-இல் (+91 78713 26620) அல்லது தொடர்பு பக்கத்தில் அணுகலாம்!",
-      fallback: " ஹோ ஹோ ஹோ! மெழுகுவர்த்திகள், கிறிஸ்துமஸ் பரிசுகள், விலை அல்லது மொத்த ஆர்டர் பற்றி தமிழில் கேளுங்கள்!"
+      placeholder: "தமிழில் கேளுங்கள் (மெழுகுவர்த்தி, பரிசு, விலை)...",
+      welcome: "வணக்கம்! Blooms & Flame Wax-க்கு வரவேற்கிறோம். கைவினை மெழுகுவர்த்திகள், பரிசு பெட்டிகள், விலை அல்லது கஸ்டம் ஆர்டர்கள் பற்றி தமிழில் கேளுங்கள்!",
+      greet: "வணக்கம்! மெழுகுவர்த்திகள் பற்றி கேட்க என்னை தட்டவும்!",
+      candles: "எங்கள் பிரபலமான கைவினை மெழுகுவர்த்திகள்:",
+      gifts: "திருமண ரிட்டர்ன் கிஃப்ட் மற்றும் பண்டிகை பரிசு ஹாம்பர்கள் உங்கள் விருப்ப நிறங்களில் செய்து தருகிறோம்!",
+      price: "விலை டிசைன் மற்றும் எண்ணிக்கையைப் பொறுத்து மாறுபடும் — WhatsApp (+91 78713 26620) மூலம் உடனடி விலை பெறுங்கள்!",
+      contact: "எங்கள் கட்டங்குடி, தமிழ்நாடு குழுவை WhatsApp (+91 78713 26620) மூலம் தொடர்பு கொள்ளுங்கள்!",
+      fallback: "மெழுகுவர்த்திகள், பரிசுகள், விலை அல்லது கஸ்டம் ஆர்டர் பற்றி தமிழில் கேளுங்கள்!"
     },
     hi: {
       placeholder: "हिन्दी में पूछें (मोमबत्ती, उपहार, कीमत)...",
-      welcome: "नमस्ते! हो हो हो!  मैं सांता AI बॉट हूँ! हाथ से बनी मोमबत्तियों, क्रिसमस गिफ्ट, कीमत या बल्क ऑर्डर के बारे में हिन्दी में पूछें!",
-      greet: "नमस्ते! मेरी क्रिसमस!  आज मैं आपको हैंडमेड कैंडल्स या गिफ्ट बॉक्स चुनने में कैसे मदद करूँ?",
-      candles: " हमारी लोकप्रिय हैंडमेड कैंडल्स: एक्वा रोज़, क्रिमसन रोज़बड, पियोनी हार्ट, ट्यूलिप बुके, बबल क्यूब और फेस्टिव दीया गिफ्ट बॉक्स!",
-      gifts: " क्रिसमस, शादी के रिटर्न गिफ्ट और त्योहारों के लिए हम कस्टम रंग और बल्क गिफ्ट हैम्पर बनाते हैं!",
-      price: " कीमत डिज़ाइन और मात्रा पर निर्भर करती है — तुरंत जानकारी के लिए WhatsApp (+91 78713 26620) या Contact पेज पर संपर्क करें!",
-      contact: " हमारी कट्टनगुडी, तमिलनाडु टीम से WhatsApp (+91 78713 26620) या Contact पेज पर जुड़ें!",
-      fallback: " हो हो हो! आप कैंडल्स, क्रिसमस गिफ्ट, कीमत या कस्टम ऑर्डर के बारे में हिन्दी में पूछ सकते हैं!"
+      welcome: "नमस्ते! Blooms & Flame Wax में आपका स्वागत है। हस्तनिर्मित मोमबत्तियों, गिफ्ट बॉक्स, कीमत या बल्क ऑर्डर के बारे में पूछें!",
+      greet: "नमस्ते! चैट करने के लिए मुझ पर क्लिक करें!",
+      candles: "हमारी सबसे लोकप्रिय हस्तनिर्मित मोमबत्तियाँ:",
+      gifts: "हम शादी के रिटर्न गिफ्ट और फेस्टिव गिफ्ट हैम्पर आपके पसंदीदा रंगों में बनाते हैं!",
+      price: "कीमत डिज़ाइन और मात्रा पर निर्भर करती है — तुरंत जानकारी के लिए WhatsApp (+91 78713 26620) करें!",
+      contact: "हमारी कट्टनगुडी, तमिलनाडु टीम से WhatsApp (+91 78713 26620) पर संपर्क करें!",
+      fallback: "मोमबत्तियों, उपहार, कीमत या कस्टम ऑर्डर के बारे में हिन्दी में पूछें!"
     },
     te: {
-      placeholder: "తెలుగులో అడగండి (క్యాండిల్స్, బహుమతులు)...",
-      welcome: "నమస్కారం! హో హో హో!  నేను శాంటా AI బాట్! హ్యాండ్‌మేడ్ క్యాండిల్స్, క్రిస్మస్ గిఫ్ట్స్, ధరలు లేదా బల్క్ ఆర్డర్ల గురించి తెలుగులో అడగండి!",
-      greet: "నమస్కారం! మెర్రీ క్రిస్మస్!  అందమైన హ్యాండ్‌మేడ్ క్యాండిల్స్ లేదా గిఫ్ట్ బాక్సుల కోసం అడగండి!",
-      candles: " మా ప్రసిద్ధ క్యాండిల్స్: ఆక్వా రోజ్, క్రిమ్సన్ రోజ్, పియోనీ హార్ట్, ట్యూలిప్ బొకే, బబుల్ క్యూబ్ మరియు ఫెస్టివ్ దియా గిఫ్ట్ బాక్స్!",
-      gifts: " క్రిస్మస్, పెళ్లి రిటర్న్ గిఫ్ట్స్ మరియు పండుగల కోసం కస్టమ్ రంగులలో గిఫ్ట్ హ్యాంపర్లు తయారు చేస్తాము!",
-      price: " ధరలు డిజైన్ మరియు సంఖ్యను బట్టి ఉంటాయి — WhatsApp (+91 78713 26620) లేదా Contact పేజీలో అడగండి!",
-      contact: " మా కట్టంగుడి, తమిళనాడు టీమ్‌ను WhatsApp (+91 78713 26620) ద్వారా సంప్రదించండి!",
-      fallback: " హో హో హో! క్యాండిల్స్, క్రిస్మస్ బహుమతులు, ధరలు లేదా కస్టమ్ ఆర్డర్ల గురించి అడగండి!"
+      placeholder: "తెలుగులో అడగండి (క్యాండిల్స్, గిఫ్ట్స్, ధర)...",
+      welcome: "నమస్కారం! Blooms & Flame Wax కు స్వాగతం. హ్యాండ్‌మేడ్ క్యాండిల్స్, గిఫ్ట్ బాక్స్ లేదా బల్క్ ఆర్డర్స్ గురించి తెలుగులో అడగండి!",
+      greet: "నమస్కారం! చాట్ చేయడానికి నన్ను క్లిక్ చేయండి!",
+      candles: "మా అత్యంత ప్రసిద్ధ హ్యాండ్‌మేడ్ క్యాండిల్స్:",
+      gifts: "పెళ్లి రిటర్న్ గిఫ్ట్స్ మరియు పండుగ గిఫ్ట్ హ్యాంపర్స్ మీకు నచ్చిన రంగుల్లో తయారు చేస్తాము!",
+      price: "ధర డిజైన్ మరియు సంఖ్యపై ఆధారపడి ఉంటుంది — WhatsApp (+91 78713 26620) లో అడగండి!",
+      contact: "మా కట్టంగుడి, తమిళనాడు టీమ్‌ను WhatsApp (+91 78713 26620) లో సంప్రదించండి!",
+      fallback: "క్యాండిల్స్, గిఫ్ట్స్, ధర లేదా కస్టమ్ ఆర్డర్ గురించి తెలుగులో అడగండి!"
     },
     ml: {
-      placeholder: "മലയാളത്തിൽ ചോദിക്കൂ (മെഴുകുതിരി, സമ്മാനം)...",
-      welcome: "നമസ്കാരം! ഹോ ഹോ ഹോ!  ഞാൻ സാന്താ AI ബോട്ട്! കൈകൊണ്ട് നിർമ്മിച്ച മെഴുകുതിരികൾ, ക്രിസ്മസ് സമ്മാനങ്ങൾ, വില എന്നിവ മലയാളത്തിൽ ചോദിക്കൂ!",
-      greet: "നമസ്കാരം! മെറി ക്രിസ്മസ്!  ഹാൻഡ്‌മെയ്ഡ് മെഴുകുതിരികളോ ഗിഫ്റ്റ് ബോക്സുകളോ വേണോ?",
-      candles: " ഞങ്ങളുടെ ജനപ്രിയ മെഴുകുതിരികൾ: അക്വാ റോസ്, ക്രിംസൺ റോസ്, പിയോണി ഹാർട്ട്, ട്യൂലിപ്പ് ബൊക്കെ, ബബിൾ ക്യൂബ്, ഫെസ്റ്റിവ് ദിയ ഗിഫ്റ്റ് ബോക്സ്!",
-      gifts: " ക്രിസ്മസ്, വിവാഹ റിട്ടേൺ ഗിഫ്റ്റുകൾക്കായി ഇഷ്ട നിറങ്ങളിൽ ഗിഫ്റ്റ് ഹാംപറുകൾ തയ്യാറാക്കുന്നു!",
-      price: " വില ഡിസൈനും എണ്ണവും അനുസരിച്ചാണ് — WhatsApp (+91 78713 26620) വഴി ചോദിക്കൂ!",
-      contact: " കട്ടങ്കുടി, തമിഴ്നാട് സ്റ്റുഡിയോയുമായി WhatsApp (+91 78713 26620) വഴി ബന്ധപ്പെടാം!",
-      fallback: " ഹോ ഹോ ഹോ! മെഴുകുതിരികൾ, ക്രിസ്മസ് സമ്മാനങ്ങൾ, വില അല്ലെങ്കിൽ കസ്റ്റം ഓർഡറുകൾ ചോദിക്കൂ!"
+      placeholder: "മലയാളത്തിൽ ചോദിക്കൂ (മെഴുകുതിരി, സമ്മാനം, വില)...",
+      welcome: "നമസ്കാരം! Blooms & Flame Wax-ലേക്ക് സ്വാഗതം. ഹാൻഡ്‌മെയ്ഡ് മെഴുകുതിരികൾ, ഗിഫ്റ്റ് ബോക്സ്, വില എന്നിവ ചോദിക്കൂ!",
+      greet: "നമസ്കാരം! ചാറ്റ് ചെയ്യാൻ എന്നെ ടാപ്പ് ചെയ്യൂ!",
+      candles: "ഞങ്ങളുടെ ജനപ്രിയ ഹാൻഡ്‌മെയ്ഡ് മെഴുകുതിരികൾ:",
+      gifts: "വിവാഹ റിട്ടേൺ ഗിഫ്റ്റുകളും ഫെസ്റ്റിവ് ഗിഫ്റ്റ് ഹാംപറുകളും ഇഷ്ട നിറങ്ങളിൽ തയ്യാറാക്കി നൽകുന്നു!",
+      price: "വില ഡിസൈനും എണ്ണവും അനുസരിച്ച് മാറും — WhatsApp (+91 78713 26620) വഴി ബന്ധപ്പെടൂ!",
+      contact: "ഞങ്ങളുടെ കട്ടൻകുടി, തമിഴ്‌നാട് ടീമിനെ WhatsApp (+91 78713 26620) വഴി ബന്ധപ്പെടാം!",
+      fallback: "മെഴുകുതിരികൾ, സമ്മാനങ്ങൾ, വില എന്നിവ മലയാളത്തിൽ ചോദിക്കൂ!"
     },
     kn: {
-      placeholder: "ಕನ್ನಡದಲ್ಲಿ ಕೇಳಿ (ಕ್ಯಾಂಡಲ್, ಉಡುಗೊರೆ)...",
-      welcome: "ನಮಸ್ಕಾರ! ಹೋ ಹೋ ಹೋ!  ನಾನು ಸಾಂಟಾ AI ಬಾಟ್! ಕೈಯಿಂದ ಮಾಡಿದ ಕ್ಯಾಂಡಲ್‌ಗಳು, ಕ್ರಿಸ್ಮಸ್ ಉಡುಗೊರೆಗಳು, ಬೆಲೆ ಬಗ್ಗೆ ಕನ್ನಡದಲ್ಲಿ ಕೇಳಿ!",
-      greet: "ನಮಸ್ಕಾರ! ಮೆರ್ರಿ ಕ್ರಿಸ್ಮಸ್!  ಹ್ಯಾಂಡ್‌ಮೇಡ್ ಕ್ಯಾಂಡಲ್ ಅಥವಾ ಗಿಫ್ಟ್ ಬಾಕ್ಸ್ ಬೇಕೇ?",
-      candles: " ನಮ್ಮ ಜನಪ್ರಿಯ ಕ್ಯಾಂಡಲ್‌ಗಳು: ಅಕ್ವಾ ರೋಸ್, ಕ್ರಿಮ್ಸನ್ ರೋಸ್, ಪಿಯೋನಿ ಹಾರ್ಟ್, ಟುಲಿಪ್ ಬೊಕೆ, ಬಬಲ್ ಕ್ಯೂಬ್ ಮತ್ತು ದಿಯಾ ಗಿಫ್ಟ್ ಬಾಕ್ಸ್!",
-      gifts: " ಕ್ರಿಸ್ಮಸ್ ಮತ್ತು ಮದುವೆ ರಿಟರ್ನ್ ಗಿಫ್ಟ್‌ಗಳಿಗೆ ಕಸ್ಟಮ್ ಬಣ್ಣಗಳಲ್ಲಿ ಗಿಫ್ಟ್ ಹ್ಯಾಂಪರ್ ತಯಾರಿಸುತ್ತೇವೆ!",
-      price: " ಬೆಲೆ ವಿನ್ಯಾಸ ಮತ್ತು ಸಂಖ್ಯೆಯ ಮೇಲೆ ಅವಲಂಬಿತವಾಗಿದೆ — WhatsApp (+91 78713 26620) ನಲ್ಲಿ ಸಂಪರ್ಕಿಸಿ!",
-      contact: " ನಮ್ಮ ಕಟ್ಟಂಗುಡಿ, ತಮಿಳುನಾಡು ತಂಡವನ್ನು WhatsApp (+91 78713 26620) ನಲ್ಲಿ ಸಂಪರ್ಕಿಸಿ!",
-      fallback: " ಹೋ ಹೋ ಹೋ! ಕ್ಯಾಂಡಲ್‌ಗಳು, ಕ್ರಿಸ್ಮಸ್ ಉಡುಗೊರೆಗಳು, ಬೆಲೆ ಅಥವಾ ಕಸ್ಟಮ್ ಆರ್ಡರ್ ಬಗ್ಗೆ ಕೇಳಿ!"
+      placeholder: "ಕನ್ನಡದಲ್ಲಿ ಕೇಳಿ (ಕ್ಯಾಂಡಲ್, ಉಡುಗೊರೆ, ಬೆಲೆ)...",
+      welcome: "ನಮಸ್ಕಾರ! Blooms & Flame Wax ಗೆ ಸ್ವಾಗತ. ಹ್ಯಾಂಡ್‌ಮೇಡ್ ಕ್ಯಾಂಡಲ್‌ಗಳು, ಗಿಫ್ಟ್ ಬಾಕ್ಸ್ ಅಥವಾ ಬೆಲೆ ಬಗ್ಗೆ ಕನ್ನಡದಲ್ಲಿ ಕೇಳಿ!",
+      greet: "ನಮಸ್ಕಾರ! ಚಾಟ್ ಮಾಡಲು ನನ್ನನ್ನು ಕ್ಲಿಕ್ ಮಾಡಿ!",
+      candles: "ನಮ್ಮ ಜನಪ್ರಿಯ ಹ್ಯಾಂಡ್‌ಮೇಡ್ ಕ್ಯಾಂಡಲ್‌ಗಳು:",
+      gifts: "ಮದುವೆ ರಿಟರ್ನ್ ಗಿಫ್ಟ್ ಮತ್ತು ಹಬ್ಬದ ಗಿಫ್ಟ್ ಹ್ಯಾಂಪರ್‌ಗಳನ್ನು ನಿಮ್ಮ ಇಷ್ಟದ ಬಣ್ಣಗಳಲ್ಲಿ ತಯಾರಿಸುತ್ತೇವೆ!",
+      price: "ಬೆಲೆ ವಿನ್ಯಾಸ ಮತ್ತು ಪ್ರಮಾಣವನ್ನು ಅವಲಂಬಿಸಿರುತ್ತದೆ — WhatsApp (+91 78713 26620) ನಲ್ಲಿ ಕೇಳಿ!",
+      contact: "ನಮ್ಮ ಕಟ್ಟಂಗುಡಿ, ತಮಿಳುನಾಡು ತಂಡವನ್ನು WhatsApp (+91 78713 26620) ನಲ್ಲಿ ಸಂಪರ್ಕಿಸಿ!",
+      fallback: "ಕ್ಯಾಂಡಲ್, ಉಡುಗೊರೆ, ಬೆಲೆ ಅಥವಾ ಕಸ್ಟಮ್ ಆರ್ಡರ್ ಬಗ್ಗೆ ಕನ್ನಡದಲ್ಲಿ ಕೇಳಿ!"
     },
     mr: {
-      placeholder: "मराठीत विचारा (मेणबत्ती, भेटवस्तू)...",
-      welcome: "नमस्कार! हो हो हो!  मी सांता AI बॉट आहे! हाताने बनवलेल्या मेणबत्त्या, ख्रिसमस भेटवस्तू, किंमत किंवा बल्क ऑर्डरबद्दल मराठीत विचारा!",
-      greet: "नमस्कार! मेरी ख्रिसमस!  आज मी तुम्हाला मेणबत्त्या किंवा गिफ्ट बॉक्स निवडायला कशी मदत करू?",
-      candles: " आमच्या लोकप्रिय मेणबत्त्या: अॅक्वा रोझ, क्रिमसन रोझ, पियोनी हार्ट, ट्यूलिप बुके, बबल क्यूब आणि फेस्टिव्ह दिवा गिफ्ट बॉक्स!",
-      gifts: " ख्रिसमस आणि लग्नाच्या रिटर्न गिफ्ट्ससाठी आम्ही कस्टम रंगांमध्ये गिफ्ट हॅम्पर्स बनवतो!",
-      price: " किंमत डिझाइन आणि संख्येनुसार असते — WhatsApp (+91 78713 26620) वर संपर्क साधा!",
-      contact: " आमच्या कट्टनगुडी, तमिळनाडू टीमशी WhatsApp (+91 78713 26620) वर संपर्क साधा!",
-      fallback: " हो हो हो! मेणबत्त्या, ख्रिसमस गिफ्ट्स, किंमत किंवा कस्टम ऑर्डरबद्दल मराठीत विचारा!"
+      placeholder: "मराठीत विचारा (मेणबत्त्या, भेटवस्तू, किंमत)...",
+      welcome: "नमस्कार! Blooms & Flame Wax मध्ये स्वागत आहे. हस्तनिर्मित मेणबत्त्या, गिफ्ट बॉक्स किंवा किंमतीबद्दल मराठीत विचारा!",
+      greet: "नमस्कार! चॅट करण्यासाठी मला क्लिक करा!",
+      candles: "आमच्या लोकप्रिय हस्तनिर्मित मेणबत्त्या:",
+      gifts: "लग्नाच्या रिटर्न गिफ्ट्स आणि सणांच्या गिफ्ट हॅम्पर्स तुमच्या आवडत्या रंगांत बनवतो!",
+      price: "किंमत डिझाइन आणि संख्येवर अवलंबून असते — WhatsApp (+91 78713 26620) वर संपर्क साधा!",
+      contact: "आमच्या कट्टनगुडी, तामिळनाडू टीमशी WhatsApp (+91 78713 26620) वर संपर्क साधा!",
+      fallback: "मेणबत्त्या, भेटवस्तू किंवा किंमतीबद्दल मराठीत विचारा!"
     },
     bn: {
-      placeholder: "বাংলায় জিজ্ঞাসা করুন (মোমবাতি, উপহার)...",
-      welcome: "নমস্কার! হো হো হো!  আমি সান্তা AI বট! হাতে তৈরি মোমবাতি, ক্রিসমাস গিফট, দাম বা বাল্ক অর্ডার সম্পর্কে বাংলায় জিজ্ঞাসা করুন!",
-      greet: "নমস্কার! মেরি ক্রিসমাস!  হ্যান্ডমেড মোমবাতি বা গিফট বক্স খুঁজছেন?",
-      candles: " আমাদের জনপ্রিয় মোমবাতি: অ্যাকোয়া রোজ, ক্রিমসন রোজ, পিওনি হার্ট, টিউলিপ বুকে, বাবল কিউব ও ফেস্টিভ দিয়া গিফট বক্স!",
-      gifts: " ক্রিসমাস ও বিয়ের রিটার্ন গিফটের জন্য আমরা কাস্টম রঙের গিফট হ্যাম্পার তৈরি করি!",
-      price: " দাম ডিজাইন ও সংখ্যার ওপর নির্ভর করে — WhatsApp (+91 78713 26620) এ যোগাযোগ করুন!",
-      contact: " আমাদের কট্টনগুডি, তামিলনাড়ু টিমের সাথে WhatsApp (+91 78713 26620) এ কথা বলুন!",
-      fallback: " হো হো হো! মোমবাতি, ক্রিসমাস গিফট, দাম বা কাস্টম অর্ডার সম্পর্কে বাংলায় জিজ্ঞাসা করুন!"
+      placeholder: "বাংলায় জিজ্ঞাসা করুন (মোমবাতি, উপহার, দাম)...",
+      welcome: "নমস্কার! Blooms & Flame Wax-এ স্বাগতম। হাতে তৈরি মোমবাতি, গিফট বক্স বা দাম সম্পর্কে বাংলায় জিজ্ঞাসা করুন!",
+      greet: "নমস্কার! চ্যাট করতে আমাকে ক্লিক করুন!",
+      candles: "আমাদের জনপ্রিয় হাতে তৈরি মোমবাতিগুলো:",
+      gifts: "বিয়ে ও উৎসবের গিফট হ্যাম্পার আপনার পছন্দের রঙে তৈরি করা হয়!",
+      price: "দাম ডিজাইন ও সংখ্যার উপর নির্ভর করে — WhatsApp (+91 78713 26620)-এ যোগাযোগ করুন!",
+      contact: "আমাদের কাট্টাঙ্গুডি, তামিলনাড়ু টিমের সাথে WhatsApp (+91 78713 26620)-এ যোগাযোগ করুন!",
+      fallback: "মোমবাতি, উপহার বা দাম সম্পর্কে বাংলায় জিজ্ঞাসা করুন!"
     },
     gu: {
-      placeholder: "ગુજરાતીમાં પૂછો (મીણબત્તી, ભેટ)...",
-      welcome: "નમસ્તે! હો હો હો!  હું સાન્ટા AI બોટ છું! હેન્ડમેડ મીણબત્તીઓ, ક્રિસમસ ગિફ્ટ, કિંમત કે બલ્ક ઓર્ડર વિશે ગુજરાતીમાં પૂછો!",
-      greet: "નમસ્તે! મેરી ક્રિસમસ!  હેન્ડમેડ કેન્ડલ્સ કે ગિફ્ટ બોક્સ માટે કેવી રીતે મદદ કરું?",
-      candles: " અમારી લોકપ્રિય કેન્ડલ્સ: એક્વા રોઝ, ક્રિમસન રોઝ, પિયોની હાર્ટ, ટ્યુલિપ બુકે, બબલ ક્યુબ અને ફેસ્ટિવ દીયા ગિફ્ટ બોક્સ!",
-      gifts: " ક્રિસમસ અને લગ્નના રિટર્ન ગિફ્ટ માટે અમે કસ્ટમ રંગોમાં ગિફ્ટ હેમ્પર બનાવીએ છીએ!",
-      price: " કિંમત ડિઝાઇન અને જથ્થા પર આધાર રાખે છે — WhatsApp (+91 78713 26620) પર સંપર્ક કરો!",
-      contact: " અમારી કટ્ટનગુડી, તમિલનાડુ ટીમનો WhatsApp (+91 78713 26620) પર સંપર્ક કરો!",
-      fallback: " હો હો હો! કેન્ડલ્સ, ક્રિસમસ ગિફ્ટ, કિંમત કે કસ્ટમ ઓર્ડર વિશે ગુજરાતીમાં પૂછો!"
+      placeholder: "ગુજરાતીમાં પૂછો (મીણબત્તી, ભેટ, કિંમત)...",
+      welcome: "નમસ્તે! Blooms & Flame Wax માં સ્વાગત છે. હેન્ડમેડ મીણબત્તીઓ, ગિફ્ટ બોક્સ કે કિંમત વિશે ગુજરાતીમાં પૂછો!",
+      greet: "નમસ્તે! ચેટ કરવા માટે મને ક્લિક કરો!",
+      candles: "અમારી લોકપ્રિય હેન્ડમેડ કેન્ડલ્સ:",
+      gifts: "લગ્નના રિટર્ન ગિફ્ટ અને તહેવારના ગિફ્ટ હેમ્પર કસ્ટમ રંગોમાં બનાવીએ છીએ!",
+      price: "કિંમત ડિઝાઇન અને જથ્થા પર આધાર રાખે છે — WhatsApp (+91 78713 26620) પર સંપર્ક કરો!",
+      contact: "અમારી કટ્ટનગુડી, તમિલનાડુ ટીમનો WhatsApp (+91 78713 26620) પર સંપર્ક કરો!",
+      fallback: "કેન્ડલ્સ, ભેટ કે કિંમત વિશે ગુજરાતીમાં પૂછો!"
+    },
+    pa: {
+      placeholder: "ਪੰਜਾਬੀ ਵਿੱਚ ਪੁੱਛੋ (ਮੋਮਬੱਤੀ, ਤੋਹਫ਼ਾ, ਕੀਮਤ)...",
+      welcome: "ਸਤ ਸ੍ਰੀ ਅਕਾਲ! Blooms & Flame Wax ਵਿੱਚ ਤੁਹਾਡਾ ਸੁਆਗਤ ਹੈ। ਹੈਂਡਮੇਡ ਮੋਮਬੱਤੀਆਂ, ਗਿਫਟ ਬਾਕਸ ਜਾਂ ਕੀਮਤ ਬਾਰੇ ਪੁੱਛੋ!",
+      greet: "ਸਤ ਸ੍ਰੀ ਅਕਾਲ! ਗੱਲਬਾਤ ਕਰਨ ਲਈ ਮੈਨੂੰ ਟੈਪ ਕਰੋ!",
+      candles: "ਸਾਡੀਆਂ ਸਭ ਤੋਂ ਪ੍ਰਸਿੱਧ ਹੈਂਡਮੇਡ ਮੋਮਬੱਤੀਆਂ:",
+      gifts: "ਅਸੀਂ ਵਿਆਹ ਦੇ ਰਿਟਰਨ ਗਿਫਟ ਅਤੇ ਤਿਉਹਾਰਾਂ ਦੇ ਗਿਫਟ ਹੈਂਪਰ ਤੁਹਾਡੇ ਪਸੰਦੀਦਾ ਰੰਗਾਂ ਵਿੱਚ ਬਣਾਉਂਦੇ ਹਾਂ!",
+      price: "ਕੀਮਤ ਡਿਜ਼ਾਈਨ ਅਤੇ ਗਿਣਤੀ ਉੱਤੇ ਨਿਰਭਰ ਕਰਦੀ ਹੈ — WhatsApp (+91 78713 26620) ਉੱਤੇ ਸੰਪਰਕ ਕਰੋ!",
+      contact: "ਸਾਡੀ ਕੱਟਨਗੁਡੀ, ਤਾਮਿਲਨਾਡੂ ਟੀਮ ਨਾਲ WhatsApp (+91 78713 26620) ਉੱਤੇ ਸੰਪਰਕ ਕਰੋ!",
+      fallback: "ਮੋਮਬੱਤੀਆਂ, ਤੋਹਫ਼ਿਆਂ, ਕੀਮਤ ਜਾਂ ਕਸਟਮ ਆਰਡਰ ਬਾਰੇ ਪੰਜਾਬੀ ਵਿੱਚ ਪੁੱਛੋ!"
+    },
+    or: {
+      placeholder: "ଓଡ଼ିଆରେ ପଚାରନ୍ତୁ (ମହମବତୀ, ଉପହାର, ମୂଲ୍ୟ)...",
+      welcome: "ନମସ୍କାର! Blooms & Flame Wax କୁ ସ୍ୱାଗତ। ହାତ ତିଆରି ମହମବତୀ, ଗିଫ୍ଟ ବକ୍ସ କିମ୍ବା ମୂଲ୍ୟ ବିଷୟରେ ପଚାରନ୍ତୁ!",
+      greet: "ନମସ୍କାର! ଚାଟ୍ କରିବାକୁ ମୋତେ କ୍ଲିକ୍ କରନ୍ତୁ!",
+      candles: "ଆମର ଲୋକପ୍ରିୟ ହାତ ତିଆରି ମହମବତୀ:",
+      gifts: "ଆମେ ବିବାହ ରିଟର୍ନ ଗିଫ୍ଟ ଓ ପର୍ବ ଗିଫ୍ଟ ହ୍ୟାମ୍ପର ଆପଣଙ୍କ ପସନ୍ଦର ରଙ୍ଗରେ ତିଆରି କରୁ!",
+      price: "ମୂଲ୍ୟ ଡିଜାଇନ୍ ଏବଂ ପରିମାଣ ଉପରେ ନିର୍ଭର କରେ — WhatsApp (+91 78713 26620) ରେ ଯୋଗାଯୋଗ କରନ୍ତୁ!",
+      contact: "ଆମର କଟ୍ଟନଗୁଡି, ତାମିଲନାଡୁ ଟିମ୍ ସହିତ WhatsApp (+91 78713 26620) ରେ ଯୋଗାଯୋଗ କରନ୍ତୁ!",
+      fallback: "ମହମବତୀ, ଉପହାର କିମ୍ବା ମୂଲ୍ୟ ବିଷୟରେ ଓଡ଼ିଆରେ ପଚାରନ୍ତୁ!"
+    },
+    ur: {
+      placeholder: "اردو میں پوچھیں (موم بتی، تحفہ، قیمت)...",
+      welcome: "السلام علیکم! Blooms & Flame Wax میں خوش آمدید۔ ہاتھ سے بنی موم بتیوں، گفٹ باکس یا قیمت کے بارے میں پوچھیں!",
+      greet: "السلام علیکم! چیٹ کرنے کے لیے مجھ پر کلک کریں!",
+      candles: "ہماری مقبول ہاتھ سے بنی موم بتیاں:",
+      gifts: "ہم شادی کے ریٹرن گفٹ اور تہواروں کے گفٹ ہیمپر آپ کے پسندیدہ رنگوں میں تیار کرتے ہیں!",
+      price: "قیمت ڈیزائن اور تعداد پر منحصر ہے — فوری معلومات کے لیے WhatsApp (+91 78713 26620) پر رابطہ کریں!",
+      contact: "ہماری کٹنگوڈی، تمل ناڈو ٹیم سے WhatsApp (+91 78713 26620) پر رابطہ کریں!",
+      fallback: "موم بتیوں، تحفوں، قیمت یا کسٹم آرڈر کے بارے میں اردو میں پوچھیں!"
+    },
+    as: {
+      placeholder: "অসমীয়াত সোধক (মমবাতি, উপহাৰ, দাম)...",
+      welcome: "নমস্কাৰ! Blooms & Flame Wax লৈ স্বাগতম। হাতেৰে বনোৱা মমবাতি, গিফ্ট বক্স বা দামৰ বিষয়ে সোধক!",
+      greet: "নমস্কাৰ! চেট কৰিবলৈ মোক ক্লিক কৰক!",
+      candles: "আমাৰ জনপ্ৰিয় হাতেৰে বনোৱা মমবাতিসমূহ:",
+      gifts: "আমি বিয়াৰ ৰিটাৰ্ণ গিফ্ট আৰু উৎসৱৰ গিফ্ট হেম্পাৰ আপোনাৰ পচন্দৰ ৰঙত বনাওঁ!",
+      price: "দাম ডিজাইন আৰু সংখ্যাৰ ওপৰত নিৰ্ভৰ কৰে — WhatsApp (+91 78713 26620) ত যোগাযোগ কৰক!",
+      contact: "আমাৰ কাটানগুডি, তামিলনাডু টীমৰ সৈতে WhatsApp (+91 78713 26620) ত যোগাযোগ কৰক!",
+      fallback: "মমবাতি, উপহাৰ বা দামৰ বিষয়ে অসমীয়াত সোধক!"
     }
   };
 
@@ -310,56 +213,295 @@
     ],
     ta: [
       { label: "பிரபல மெழுகுவர்த்திகள்", query: "மெழுகுவர்த்தி" },
-      { label: "கிறிஸ்துமஸ் பரிசு", query: "பரிசு" },
+      { label: "பரிசு", query: "பரிசு" },
       { label: "விலை", query: "விலை" },
       { label: "தொடர்பு", query: "தொடர்பு" }
     ],
     hi: [
       { label: "लोकप्रिय मोमबत्तियाँ", query: "मोमबत्ती" },
-      { label: "क्रिसमस उपहार", query: "उपहार" },
+      { label: "उपहार", query: "उपहार" },
       { label: "कीमत", query: "कीमत" },
       { label: "संपर्क करें", query: "संपर्क" }
     ],
     te: [
       { label: "ప్రసిద్ధ క్యాండిల్స్", query: "క్యాండిల్" },
-      { label: "క్రిస్మస్ గిఫ్ట్స్", query: "గిఫ్ట్" },
+      { label: "గిఫ్ట్స్", query: "గిఫ్ట్" },
       { label: "ధరలు", query: "ధర" },
       { label: "సంప్రదించండి", query: "సంప్రదించండి" }
     ],
     ml: [
       { label: "മെഴുകുതിരികൾ", query: "മെഴുകുതിരി" },
-      { label: "ക്രിസ്മസ് സമ്മാനം", query: "സമ്മാനം" },
+      { label: "സമ്മാനം", query: "സമ്മാനം" },
       { label: "വില", query: "വില" },
       { label: "ബന്ധപ്പെടുക", query: "ബന്ധപ്പെടാം" }
     ],
     kn: [
       { label: "ಜನಪ್ರಿಯ ಕ್ಯಾಂಡಲ್", query: "ಕ್ಯಾಂಡಲ್" },
-      { label: "ಕ್ರಿಸ್ಮಸ್ ಉಡುಗೊರೆ", query: "ಉಡುಗೊರೆ" },
+      { label: "ಉಡುಗೊರೆ", query: "ಉಡುಗೊರೆ" },
       { label: "ಬೆಲೆ", query: "ಬೆಲೆ" },
       { label: "ಸಂಪರ್ಕಿಸಿ", query: "ಸಂಪರ್ಕಿಸಿ" }
     ],
     mr: [
       { label: "लोकप्रिय मेणबत्त्या", query: "मेणबत्ती" },
-      { label: "ख्रिसमस भेटवस्तू", query: "भेटवस्तू" },
+      { label: "भेटवस्तू", query: "भेटवस्तू" },
       { label: "किंमत", query: "किंमत" },
       { label: "संपर्क", query: "संपर्क" }
     ],
     bn: [
       { label: "জনপ্রিয় মোমবাতি", query: "মোমবাতি" },
-      { label: "ক্রিসমাস উপহার", query: "উপহার" },
+      { label: "উপহার", query: "উপহার" },
       { label: "দাম", query: "দাম" },
       { label: "যোগাযোগ", query: "যোগাযোগ" }
     ],
     gu: [
       { label: "લોકપ્રિય મીણબત્તી", query: "મીણબત્તી" },
-      { label: "ક્રિસમસ ભેટ", query: "ભેટ" },
+      { label: "ભેટ", query: "ભેટ" },
       { label: "કિંમત", query: "કિંમત" },
       { label: "સંપર્ક", query: "સંપર્ક" }
+    ],
+    pa: [
+      { label: "ਪ੍ਰਸਿੱਧ ਮੋਮਬੱਤੀਆਂ", query: "ਮੋਮਬੱਤੀ" },
+      { label: "ਤੋਹਫ਼ੇ", query: "ਤੋਹਫ਼ਾ" },
+      { label: "ਕੀਮਤ", query: "ਕੀਮਤ" },
+      { label: "ਸੰਪਰਕ", query: "ਸੰਪਰਕ" }
+    ],
+    or: [
+      { label: "ଲୋକପ୍ରିୟ ମହମବତୀ", query: "ମହମବତୀ" },
+      { label: "ଉପହାର", query: "ଉପହାର" },
+      { label: "ମୂଲ୍ୟ", query: "ମୂଲ୍ୟ" },
+      { label: "ଯୋଗାଯୋଗ", query: "ଯୋଗାଯୋଗ" }
+    ],
+    ur: [
+      { label: "مقبول موم بتیاں", query: "موم بتی" },
+      { label: "تحفے", query: "تحفہ" },
+      { label: "قیمت", query: "قیمت" },
+      { label: "رابطہ", query: "رابطہ" }
+    ],
+    as: [
+      { label: "জনপ্ৰিয় মমবাতি", query: "মমবাতি" },
+      { label: "উপহাৰ", query: "উপহাৰ" },
+      { label: "দাম", query: "দাম" },
+      { label: "যোগাযোগ", query: "যোগাযোগ" }
     ]
   };
 
-  let botLang = "en";
+  const EMOTION_COLORS = {
+    idle: "#00d8ff",
+    happy: "#00d8ff",
+    excited: "#facc15",
+    love: "#ff4da6",
+    thinking: "#a78bfa",
+    sad: "#60a5fa",
+    angry: "#ff2438",
+    goodbye: "#34d399",
+    thanks: "#fb923c",
+    surprise: "#f43f5e",
+    cool: "#38bdf8",
+    shy: "#f472b6",
+    sleepy: "#818cf8",
+    frozen: "#7ee8ff"
+  };
 
+  /* ---------------- 2. Build Transparent Lexa Canvas + Hit Targets + Bubble ---------------- */
+  const canvas = document.createElement("canvas");
+  canvas.id = "bfw-lexa-canvas";
+  canvas.setAttribute("aria-hidden", "true");
+  document.body.appendChild(canvas);
+  const ctx = canvas.getContext("2d");
+
+  const homeHit = document.createElement("button");
+  homeHit.id = "bfw-lexa-home-hit";
+  homeHit.type = "button";
+  homeHit.setAttribute("aria-label", "Call AI Bot from Home");
+  homeHit.title = "Call AI Bot";
+  document.body.appendChild(homeHit);
+
+  const botHit = document.createElement("button");
+  botHit.id = "bfw-lexa-hit";
+  botHit.type = "button";
+  botHit.setAttribute("aria-label", "Open Blooms & Flame Wax AI Chat");
+  document.body.appendChild(botHit);
+
+  const bubble = document.createElement("div");
+  bubble.id = "bfw-lexa-bubble";
+  bubble.setAttribute("role", "status");
+  bubble.setAttribute("aria-live", "polite");
+  bubble.innerHTML = `
+    <span class="santa-msg-text">Hi! Tap me to chat!</span>
+    <div class="lexa-bubble-actions" id="lexa-bubble-actions" hidden>
+      <button type="button" class="lexa-bubble-btn lexa-bubble-btn--yes" id="lexa-open-yes">Yes</button>
+      <button type="button" class="lexa-bubble-btn lexa-bubble-btn--no" id="lexa-open-no">No</button>
+    </div>`;
+  document.body.appendChild(bubble);
+  const bubbleText = bubble.querySelector(".santa-msg-text");
+  const bubbleActions = bubble.querySelector("#lexa-bubble-actions");
+  const openYesBtn = bubble.querySelector("#lexa-open-yes");
+  const openNoBtn = bubble.querySelector("#lexa-open-no");
+
+  /* ---------------- 3. Build Fixed Black & White Monochrome Chat Panel ---------------- */
+  const aiPanel = document.createElement("aside");
+  aiPanel.id = "santa-ai-panel";
+  aiPanel.setAttribute("role", "dialog");
+  aiPanel.setAttribute("aria-label", "Blooms & Flame Wax AI Assistant");
+  aiPanel.setAttribute("aria-hidden", "true");
+  aiPanel.inert = true;
+  aiPanel.innerHTML = `
+    <div class="santa-ai-header">
+      <div class="santa-ai-brand">
+        <canvas class="lexa-avatar-canvas" id="lexa-avatar-canvas" width="84" height="84" aria-hidden="true"></canvas>
+        <div class="santa-ai-title-wrap">
+          <h3 class="santa-ai-title">Santa AI Bot</h3>
+          <div class="santa-ai-sub">
+            <span class="santa-ai-dot" aria-hidden="true"></span>
+            <span id="lexa-status-text">Online · Blooms &amp; Flame Wax</span>
+          </div>
+        </div>
+      </div>
+      <div class="santa-ai-controls">
+        <button type="button" class="santa-ai-icon-btn" id="lexa-move-lock" title="Lock or unlock bot movement">Don't Move</button>
+        <button type="button" class="santa-ai-icon-btn" id="lexa-walk-toggle" title="Send bot Home or Call bot back">Go Home</button>
+        <button type="button" class="santa-ai-icon-btn santa-ai-close" id="santa-ai-close" aria-label="Close AI chat">&times;</button>
+      </div>
+    </div>
+    <div class="santa-ai-messages" id="santa-ai-messages" aria-live="polite"></div>
+    <div class="santa-ai-chips" id="santa-ai-chips"></div>
+    <form class="santa-ai-form" id="santa-ai-form" autocomplete="off">
+      <input type="text" class="santa-ai-input" id="santa-ai-input" placeholder="Ask about candles, care, colours, or say 'go home'..." aria-label="Message AI Bot" maxlength="240" />
+      <button type="submit" class="santa-ai-send" aria-label="Send message"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2L15 22L11 13L2 9L22 2Z"/></svg></button>
+    </form>`;
+  document.body.appendChild(aiPanel);
+
+  const avatarCanvas = aiPanel.querySelector("#lexa-avatar-canvas");
+  const avatarCtx = avatarCanvas.getContext("2d");
+  const statusTextEl = aiPanel.querySelector("#lexa-status-text");
+  const moveLockBtn = aiPanel.querySelector("#lexa-move-lock");
+  const walkToggleBtn = aiPanel.querySelector("#lexa-walk-toggle");
+  const aiClose = aiPanel.querySelector("#santa-ai-close");
+  const aiMessages = aiPanel.querySelector("#santa-ai-messages");
+  const aiChips = aiPanel.querySelector("#santa-ai-chips");
+  const aiForm = aiPanel.querySelector("#santa-ai-form");
+  const aiInput = aiPanel.querySelector("#santa-ai-input");
+
+  /* ---------------- 4. State & Walk Lifecycle ("Go Home" <-> "Visitor") ---------------- */
+  let width = window.innerWidth;
+  let height = window.innerHeight;
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let botLang = "en";
+  let isChatOpen = false;
+  let chatInitialized = false;
+  let botRevealed = !isHomePage;
+
+  const SESSION_PHASE_KEY = "bfw_santa_session_phase";
+  let savedSessionPhase = "";
+  try { savedSessionPhase = sessionStorage.getItem(SESSION_PHASE_KEY) || ""; } catch (_) {}
+  const alreadyOutInSession = savedSessionPhase === "out";
+
+  const state = {
+    phase: alreadyOutInSession ? "at_visitor" : "at_home", // "at_home" | "walking_to_visitor" | "at_visitor" | "walking_home"
+    walkT: alreadyOutInSession ? 1 : 0,                    // 0 = Home Cottage, 1 = Visitor spot
+    emotion: alreadyOutInSession ? "idle" : "sleepy",
+    giftActive: false,
+    hasWalkedOutOnce: alreadyOutInSession,
+    pendingMessage: null,
+    mouseX: width * 0.5,
+    mouseY: height * 0.5,
+    squish: 0,
+    clickTimestamps: [],
+    moveLocked: false,
+    isDragging: false,
+    dragPointerId: null,
+    dragStartX: 0,
+    dragStartY: 0,
+    dragOffsetX: 0,
+    dragOffsetY: 0,
+    dragMoved: false,
+    customX: null,
+    customY: null,
+    returnStartX: null,
+    returnStartY: null,
+    duoMode: "idle", // "idle" | "fight" | "gift"
+    duoTimer: null,
+    botScreenX: 84,
+    botScreenY: height - 42,
+    botScale: 0.55,
+    emotionTimer: null,
+    bubbleTimer: null,
+    idleHomeTimer: null,
+    walkHomeDelayTimer: null
+  };
+
+  const particles = [];
+
+  function spawnParticles(emotion) {
+    if (reduceMotion) return;
+    const count = emotion === "surprise" ? 22 : 14;
+    const ox = state.botScreenX;
+    const oy = state.botScreenY - 72 * state.botScale;
+    const palette =
+      emotion === "angry" ? ["#ff1e38", "#ff6b00", "#fef08a"]
+      : emotion === "frozen" ? ["#e0f7ff", "#7ee8ff", "#38bdf8", "#ffffff"]
+      : emotion === "love" || emotion === "shy" ? ["#ff4da6", "#f472b6", "#fbcfe8"]
+      : emotion === "excited" ? ["#facc15", "#38f6ff", "#fef08a"]
+      : ["#22d3ee", "#facc15", "#f472b6"];
+
+    for (let i = 0; i < count; i++) {
+      const a = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const spd = 70 + Math.random() * 130;
+      particles.push({
+        x: ox,
+        y: oy,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 75,
+        size: 4 + Math.random() * 4.5,
+        color: palette[i % palette.length],
+        shape: emotion === "frozen" ? "crystal" : (emotion === "love" || emotion === "shy" ? "heart" : (emotion === "excited" ? "star" : "confetti")),
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 9,
+        life: 0,
+        maxLife: 0.9 + Math.random() * 0.5
+      });
+    }
+  }
+
+  function getStagePoints() {
+    const isMobile = width <= 640;
+    const home = {
+      x: isMobile ? 36 : 48,
+      y: height - (isMobile ? 18 : 22)
+    };
+    const visitor = {
+      x: isMobile ? width - 54 : Math.max(220, width - 86),
+      y: height - (isMobile ? 20 : 28)
+    };
+    const ctrl = {
+      x: (home.x + visitor.x) * 0.5,
+      y: Math.min(height - 8, Math.max(home.y, visitor.y) + 14)
+    };
+    return { home, ctrl, visitor };
+  }
+
+  function quadPoint(p0, p1, p2, t) {
+    const inv = 1 - t;
+    return {
+      x: inv * inv * p0.x + 2 * inv * t * p1.x + t * t * p2.x,
+      y: inv * inv * p0.y + 2 * inv * t * p1.y + t * t * p2.y
+    };
+  }
+
+  function resize() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", resize, { passive: true });
+  resize();
+
+  /* ---------------- 5. Language Sync & Quick Chips ---------------- */
   function renderChipsForLang(code) {
     const list = LANG_CHIPS[code] || LANG_CHIPS.en;
     aiChips.innerHTML = "";
@@ -377,17 +519,11 @@
     const clean = LANG_PACK[code] ? code : "en";
     const changed = clean !== botLang;
     botLang = clean;
-    langSelect.value = clean;
     aiInput.placeholder = LANG_PACK[clean].placeholder;
     renderChipsForLang(clean);
-    if (bubbleText) bubbleText.textContent = LANG_PACK[clean].greet;
-
     if (announce && changed) {
-      if (isChatOpen || chatInitialized) {
-        appendMessage("bot", { text: LANG_PACK[clean].greet });
-      } else if (root.classList.contains("is-visible")) {
-        showBubble(LANG_PACK[clean].greet, 3600);
-      }
+      if (isChatOpen || chatInitialized) appendMessage("bot", { text: LANG_PACK[clean].greet });
+      else if (botRevealed && isBotEnabledByAdmin()) showBubble(LANG_PACK[clean].greet, false, 3400);
     }
   }
 
@@ -395,9 +531,7 @@
     try {
       const siteLang = (window.BFW_I18N && window.BFW_I18N.getLang && window.BFW_I18N.getLang()) || document.documentElement.lang || "en";
       const code = String(siteLang).slice(0, 2).toLowerCase();
-      if (LANG_PACK[code]) {
-        applyBotLanguage(code, Boolean(announce));
-      }
+      if (LANG_PACK[code]) applyBotLanguage(code, Boolean(announce));
     } catch (_) {}
   }
 
@@ -406,6 +540,10 @@
     if (/[\u0C00-\u0C7F]/.test(text) || /\b(telugu|namaskaram)\b/i.test(text)) return "te";
     if (/[\u0D00-\u0D7F]/.test(text) || /\b(malayalam)\b/i.test(text)) return "ml";
     if (/[\u0C80-\u0CFF]/.test(text) || /\b(kannada|namaskara)\b/i.test(text)) return "kn";
+    if (/[\u0A00-\u0A7F]/.test(text) || /\b(punjabi|sat sri akal|paaji)\b/i.test(text)) return "pa";
+    if (/[\u0B00-\u0B7F]/.test(text) || /\b(odia|oriya)\b/i.test(text)) return "or";
+    if (/[\u0600-\u06FF]/.test(text) || /\b(urdu|salam|assalamu|shukriya)\b/i.test(text)) return "ur";
+    if (/\b(assamese|axomiya)\b/i.test(text) || /[\u09F0\u09F1]/.test(text)) return "as";
     if (/[\u0980-\u09FF]/.test(text) || /\b(bengali|bangla|nomoshkar)\b/i.test(text)) return "bn";
     if (/[\u0A80-\u0AFF]/.test(text) || /\b(gujarati|kem cho)\b/i.test(text)) return "gu";
     if (/\b(marathi)\b/i.test(text)) return "mr";
@@ -413,26 +551,6 @@
     return botLang;
   }
 
-  function syncThemeBtn() {
-    const mode = (window.BFW_CONFIG && window.BFW_CONFIG.getThemeMode && window.BFW_CONFIG.getThemeMode()) || "auto";
-    themeBtn.textContent = mode === "light" ? "Light" : (mode === "dark" ? "Dark" : "Auto");
-  }
-  syncThemeBtn();
-
-  themeBtn.addEventListener("click", () => {
-    if (window.BFW_CONFIG && typeof window.BFW_CONFIG.cycleThemeMode === "function") {
-      window.BFW_CONFIG.cycleThemeMode();
-    } else {
-      const cur = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
-      document.documentElement.setAttribute("data-theme", cur);
-    }
-    syncThemeBtn();
-  });
-
-  // Auto-update theme button whenever site theme changes (Light / Auto / Dark)
-  new MutationObserver(syncThemeBtn).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-
-  // Instant sync whenever customer changes the website language switcher
   window.addEventListener("bfw:langchange", () => syncBotLangFromSite(true));
   document.addEventListener("change", (ev) => {
     const sel = ev.target && ev.target.closest && ev.target.closest("select[data-lang-switcher]");
@@ -441,278 +559,167 @@
       if (LANG_PACK[code]) applyBotLanguage(code, true);
     }
   });
-
-  // Changing language inside Santa AI also updates website language if supported
-  langSelect.addEventListener("change", () => {
-    const chosen = langSelect.value;
-    if (LANG_PACK[chosen]) {
-      applyBotLanguage(chosen, true);
-      if (window.BFW_I18N && typeof window.BFW_I18N.setLang === "function") {
-        const supported = (window.BFW_I18N.LANGUAGES || []).some((l) => l.code === chosen);
-        if (supported && window.BFW_I18N.getLang() !== chosen) {
-          window.BFW_I18N.setLang(chosen);
-        }
-      }
-    }
-  });
-
-  // Initialize Santa AI language & chips to match the current website language
   syncBotLangFromSite(false);
   renderChipsForLang(botLang);
 
-  /* ---------------- 5. Visual Effects & Poses ---------------- */
-  const ACTION_CLASSES = ["is-waving", "is-jumping", "is-dancing", "is-bouncing", "is-ecstatic", "is-angry"];
-  let emotionTimer, bubbleTimer, poseOverrideTimer, angryTimer;
-  let isHovering = false;
-  let isChatOpen = false;
-  let isAngry = false;
-  let chatInitialized = false;
-  let lastTap = 0;
-  let recentClicks = [];
-
-  const ANGRY_LINES = [
-    "Hey! Easy on the clicks! You are poking my belly!",
-    "GRRR! Stop over-clicking me! Santa is getting angry!",
-    "HO HO NO!! Too many clicks! Give Santa a second to cool down!"
-  ];
-
-  function calmDownSanta(announceInChat) {
-    isAngry = false;
-    clearTimeout(angryTimer);
-    root.classList.remove("is-angry");
-    aiPanel.classList.remove("is-angry");
-    recentClicks = [];
-    aiAvatar.src = POSES.hi;
-    if (isChatOpen) {
-      santaImg.src = POSES.hi;
-      if (announceInChat) {
-        sparkleBurst(8);
-        appendMessage("bot", {
-          pose: POSES.party,
-          text: "Aww, forgiven! Deep breath... I am calm and happy again! How can I help you with our handmade candles?"
-        });
-      }
-    } else if (!reduceMotion) {
-      santaImg.src = state.isStopped ? POSES.base : POSES.walk;
+  /* ---------------- 6. Bubble, Emotion & Walk Lifecycle Controls ---------------- */
+  function showBubble(text, angry = false, duration = 4000, showPromptActions = false) {
+    if (!text || isChatOpen || !botRevealed || !isBotEnabledByAdmin()) {
+      bubble.classList.remove("is-open");
+      if (bubbleActions) bubbleActions.hidden = true;
+      return;
     }
-  }
-
-  function triggerAngrySanta(clickCount) {
-    isAngry = true;
-    closeGreetingCard();
-    clearActionClasses();
-    root.classList.remove("is-walking", "is-running");
-    root.classList.add("is-angry");
-    aiPanel.classList.add("is-angry");
-    root.style.setProperty("--santa-flip", "1");
-
-    santaImg.src = POSES.angry;
-    aiAvatar.src = POSES.angry;
-    state.pauseUntil = performance.now() + 4500;
-
-    const lvl = clickCount >= 8 ? 2 : (clickCount >= 6 ? 1 : 0);
-    const msg = ANGRY_LINES[lvl];
-
-    if (isChatOpen) {
-      appendMessage("bot", {
-        pose: POSES.angry,
-        text: `${msg} Ask your candle question nicely or tap below to calm me down!`,
-        actions: [
-          { label: "Sorry Santa!", primary: true, onClick: () => calmDownSanta(true) }
-        ]
-      });
-    } else {
-      showBubble(msg, 4200);
-    }
-
-    clearTimeout(angryTimer);
-    angryTimer = setTimeout(() => {
-      if (isAngry) calmDownSanta(false);
-    }, 4500);
-  }
-
-  function clearActionClasses() {
-    ACTION_CLASSES.forEach((c) => root.classList.remove(c));
-  }
-
-  function showEmotion(icon, duration = 2000) {
-    emotionEl.textContent = icon;
-    emotionEl.classList.add("is-show");
-    clearTimeout(emotionTimer);
-    emotionTimer = setTimeout(() => emotionEl.classList.remove("is-show"), duration);
-  }
-
-  function showBubble(text, duration = 3800) {
-    if (isChatOpen) return;
     bubbleText.textContent = text;
+    if (bubbleActions) bubbleActions.hidden = !showPromptActions;
+    bubble.classList.toggle("is-angry", Boolean(angry));
     bubble.classList.add("is-open");
-    clearTimeout(bubbleTimer);
-    bubbleTimer = setTimeout(() => {
-      if (!isHovering) bubble.classList.remove("is-open");
+    clearTimeout(state.bubbleTimer);
+    state.bubbleTimer = setTimeout(() => {
+      bubble.classList.remove("is-open");
+      if (bubbleActions) bubbleActions.hidden = true;
     }, duration);
   }
 
-  function sparkleBurst(count = 6) {
-    if (reduceMotion) return;
-    const rect = santaBtn.getBoundingClientRect();
-    for (let i = 0; i < count; i++) {
-      const star = document.createElement("span");
-      star.className = "santa-sparkle";
-      star.textContent = ["", "", "⭐"][i % 3];
-      star.style.left = `${rect.left + rect.width / 2}px`;
-      star.style.top = `${rect.top + rect.height / 3}px`;
-      star.style.setProperty("--dx", `${Math.round(Math.random() * 130 - 65)}px`);
-      star.style.setProperty("--dy", `${Math.round(Math.random() * -110 - 20)}px`);
-      document.body.appendChild(star);
-      setTimeout(() => star.remove(), 900);
+  function showOpenChatPrompt() {
+    setEmotion("happy", undefined, 4500);
+    showBubble("Do you want to open the AI Chat box?", false, 8500, true);
+  }
+
+  function syncWalkUI() {
+    const isHome = state.phase === "at_home" || state.phase === "walking_home";
+    walkToggleBtn.textContent = isHome ? "Call Bot" : "Go Home";
+    if (moveLockBtn) {
+      moveLockBtn.textContent = state.moveLocked ? "Allow Move" : "Don't Move";
     }
+    const statusMap = {
+      at_home: "Resting at Home",
+      walking_to_visitor: "Walking to you...",
+      at_visitor: state.moveLocked ? "Pinned · Not Moving" : "Online · Blooms & Flame Wax",
+      walking_home: "Walking back Home..."
+    };
+    statusTextEl.textContent = statusMap[state.phase] || "Online · Blooms & Flame Wax";
+    aiPanel.classList.toggle("is-angry", state.emotion === "angry");
   }
 
-  function giftBurst() {
-    const rect = santaBtn.getBoundingClientRect();
-    const gift = document.createElement("span");
-    gift.className = "santa-gift";
-    gift.textContent = "";
-    gift.style.left = `${rect.left + rect.width * 0.42}px`;
-    gift.style.top = `${rect.top + 6}px`;
-    document.body.appendChild(gift);
-    setTimeout(() => gift.remove(), 1100);
-    sparkleBurst(8);
-  }
-
-  function openGreetingCard(cardIdx) {
-    const data = GREETING_CARDS[typeof cardIdx === "number" ? cardIdx : Math.floor(Math.random() * GREETING_CARDS.length)];
-    cardBackdrop.querySelector(".santa-card-badge").textContent = data.badge;
-    cardBackdrop.querySelector(".santa-card-img").src = data.img;
-    cardBackdrop.querySelector(".santa-card-title").textContent = data.title;
-    cardBackdrop.querySelector(".santa-card-msg").textContent = data.msg;
-    cardBackdrop.classList.add("is-open");
-  }
-  function closeGreetingCard() { cardBackdrop.classList.remove("is-open"); }
-  cardBackdrop.querySelector(".santa-card-close").addEventListener("click", closeGreetingCard);
-  cardBackdrop.querySelector("[data-close-card]").addEventListener("click", closeGreetingCard);
-  cardBackdrop.addEventListener("click", (e) => { if (e.target === cardBackdrop) closeGreetingCard(); });
-
-  /* ---------------- 6. Always-Animated Continuous Walk & Run Engine ---------------- */
-  const state = {
-    x: 20,
-    targetX: 280,
-    mode: "walk",          // "walk" | "run"
-    forcedMode: "auto",    // "auto" | "walk" | "run"
-    isStopped: false,
-    pauseUntil: 0,
-    lastFrame: 0,
-    lastPuff: 0,
-    stopCount: 0,
-    facingRight: true
-  };
-
-  function getBounds() {
-    const pad = window.innerWidth <= 600 ? 10 : 18;
-    const width = window.innerWidth <= 600 ? 96 : 118;
-    const maxX = Math.max(pad + 60, window.innerWidth - width - pad);
-    return { minX: pad, maxX };
-  }
-
-  function pickNextDestination(forceMode) {
-    const { minX, maxX } = getBounds();
-    const span = maxX - minX;
-    const mid = minX + span * 0.5;
-    // Always travel meaningfully across the screen (opposite half)
-    const goRight = state.x < mid;
-    const margin = Math.min(40, span * 0.12);
-    const nextX = goRight
-      ? mid + Math.random() * (maxX - mid - margin) + margin
-      : minX + Math.random() * (mid - minX - margin);
-
-    state.targetX = Math.max(minX, Math.min(maxX, Math.round(nextX)));
-
-    if (forceMode === "run" || forceMode === "walk") {
-      state.mode = forceMode;
-    } else if (state.forcedMode === "run" || state.forcedMode === "walk") {
-      state.mode = state.forcedMode;
-    } else {
-      // Alternate naturally between Walk and Run so both animations shine continuously
-      state.mode = state.mode === "walk" ? "run" : "walk";
-    }
-    syncModeUI();
-  }
-
-  function syncModeUI() {
-    const isRun = state.mode === "run";
-    headerStopBtn.textContent = state.isStopped ? "▶ Play" : "⏸ Stop";
-    speedToggle.textContent = state.forcedMode === "run"
-      ? " Walk"
-      : (state.forcedMode === "walk" ? " Run" : (isRun ? " Walk" : " Run"));
-  }
-
-  function setStopped(stopped) {
-    state.isStopped = Boolean(stopped);
-    if (state.isStopped) {
-      root.classList.remove("is-walking", "is-running");
-      root.style.setProperty("--santa-flip", "1");
-      santaImg.src = POSES.base;
-      showEmotion("", 1600);
-    } else {
-      state.pauseUntil = 0;
-      if (!isChatOpen && !isHovering && !reduceMotion) {
-        santaImg.src = POSES.walk;
+  function setMoveLocked(locked, announceInChat) {
+    state.moveLocked = Boolean(locked);
+    if (state.moveLocked) {
+      clearWalkTimers();
+      if (state.phase === "walking_to_visitor" || state.phase === "walking_home") {
+        state.phase = "at_visitor";
+        state.customX = state.botScreenX;
+        state.customY = state.botScreenY;
       }
-      showEmotion(state.mode === "run" ? "" : "", 1600);
-    }
-    syncModeUI();
-  }
-
-  function triggerExpressivePose(poseSrc, animClass, emote, durationMs = 1300) {
-    clearActionClasses();
-    root.classList.remove("is-walking", "is-running");
-    if (animClass) root.classList.add(animClass);
-    santaImg.src = poseSrc;
-    aiAvatar.src = poseSrc;
-    root.style.setProperty("--santa-flip", "1");
-    if (emote) showEmotion(emote, durationMs);
-    clearTimeout(poseOverrideTimer);
-    poseOverrideTimer = setTimeout(() => {
-      clearActionClasses();
-      if (!isChatOpen && !isHovering && !reduceMotion) {
-        santaImg.src = POSES.walk;
+      if (announceInChat) {
+        appendMessage("bot", "Pinned right here! I will not move or walk away until you tap 'Allow Move' or type 'move'.");
       }
-    }, durationMs);
+      showBubble("Staying right here! Not moving.", false, 2800);
+    } else {
+      if (announceInChat) {
+        appendMessage("bot", "Movement unlocked! You can drag me around or send me Home anytime.");
+      }
+      showBubble("Free to move again!", false, 2600);
+      scheduleAutoWalkHome();
+    }
+    syncWalkUI();
   }
 
-  function dropBootPuff(movingRight, isRun) {
-    if (reduceMotion || document.hidden) return;
-    const rect = santaBtn.getBoundingClientRect();
-    const puff = document.createElement("span");
-    puff.className = "santa-sparkle";
-    puff.textContent = isRun ? "" : "";
-    puff.style.left = `${rect.left + rect.width * (movingRight ? 0.25 : 0.75)}px`;
-    puff.style.top = `${rect.bottom - 16}px`;
-    puff.style.setProperty("--dx", `${movingRight ? -26 : 26}px`);
-    puff.style.setProperty("--dy", `${isRun ? -22 : -14}px`);
-    document.body.appendChild(puff);
-    setTimeout(() => puff.remove(), 750);
+  function clearWalkTimers() {
+    clearTimeout(state.emotionTimer);
+    clearTimeout(state.idleHomeTimer);
+    clearTimeout(state.walkHomeDelayTimer);
   }
 
-  const isHomePage = (document.body && document.body.getAttribute("data-page")) === "home";
-  const SANTA_BOT_KEY = "bfw_santa_bot_enabled";
-  let botRevealed = !isHomePage;
-
-  function isBotEnabledByAdmin() {
-    try {
-      return localStorage.getItem(SANTA_BOT_KEY) !== "false";
-    } catch (_) {
-      return true;
+  function setEmotion(emo, bubbleMsg, duration = 5200) {
+    state.emotion = emo;
+    state.giftActive = emo === "surprise";
+    if (bubbleMsg) showBubble(bubbleMsg, emo === "angry", Math.min(duration, 4500));
+    if (["happy", "excited", "love", "angry", "thanks", "surprise", "shy", "frozen"].includes(emo)) {
+      spawnParticles(emo);
+    }
+    syncWalkUI();
+    clearTimeout(state.emotionTimer);
+    if (emo !== "idle" && emo !== "sleepy") {
+      state.emotionTimer = setTimeout(() => {
+        if (state.phase === "at_visitor") {
+          state.emotion = "idle";
+          state.giftActive = false;
+          syncWalkUI();
+        }
+      }, duration);
     }
   }
 
+  function scheduleAutoWalkHome() {
+    clearTimeout(state.idleHomeTimer);
+    if (isChatOpen || state.moveLocked || state.isDragging) return;
+    state.idleHomeTimer = setTimeout(() => {
+      if (state.phase !== "at_visitor" || isChatOpen || state.moveLocked || state.isDragging) return;
+      state.emotion = "goodbye";
+      state.giftActive = false;
+      showBubble("Heading back Home now!", false, 2200);
+      syncWalkUI();
+      state.walkHomeDelayTimer = setTimeout(() => {
+        if (!isChatOpen && !state.moveLocked && !state.isDragging) {
+          state.returnStartX = state.botScreenX;
+          state.returnStartY = state.botScreenY;
+          state.walkT = 1;
+          state.phase = "walking_home";
+          syncWalkUI();
+        }
+      }, 1300);
+    }, 20000);
+  }
+
+  function sendBotHome() {
+    if (state.moveLocked) {
+      showBubble("I am locked in 'Don't Move' mode! Tap 'Allow Move' first.", false, 2800);
+      return;
+    }
+    clearWalkTimers();
+    state.emotion = "goodbye";
+    state.giftActive = false;
+    showBubble("Bye-bye! Walking back Home now.", false, 2400);
+    syncWalkUI();
+    state.walkHomeDelayTimer = setTimeout(() => {
+      state.returnStartX = state.botScreenX;
+      state.returnStartY = state.botScreenY;
+      state.walkT = 1;
+      state.phase = "walking_home";
+      syncWalkUI();
+    }, 850);
+  }
+
+  function callBotFromHome(msg) {
+    if (!isBotEnabledByAdmin()) return;
+    clearWalkTimers();
+    state.hiddenAtHome = false;
+    state.customX = null;
+    state.customY = null;
+    state.returnStartX = null;
+    state.returnStartY = null;
+    canvas.style.display = "";
+    botHit.style.display = "";
+    homeHit.style.display = "";
+    canvas.classList.add("is-visible");
+    botHit.classList.add("is-visible");
+    homeHit.classList.add("is-visible");
+    state.phase = "walking_to_visitor";
+    state.emotion = "happy";
+    try { sessionStorage.setItem(SESSION_PHASE_KEY, "out"); } catch (_) {}
+    showBubble(msg || "On my way over to you!", false, 2400);
+    syncWalkUI();
+  }
+
+  /* ---------------- 7. Visibility & Admin ON/OFF Sync ---------------- */
   function applyAdminBotVisibility() {
     const enabled = isBotEnabledByAdmin();
-    root.style.display = enabled ? "" : "none";
+    canvas.style.display = enabled ? "" : "none";
+    botHit.style.display = enabled ? "" : "none";
+    homeHit.style.display = enabled ? "" : "none";
+    bubble.style.display = enabled ? "" : "none";
     aiPanel.style.display = enabled ? "" : "none";
-    cardBackdrop.style.display = enabled ? "" : "none";
     if (!enabled && isChatOpen) closeChat();
-    if (!enabled) closeGreetingCard();
     document.querySelectorAll("[data-open-santa-ai], .bfw-open-santa-btn").forEach((el) => {
       el.style.display = enabled ? "" : "none";
     });
@@ -720,113 +727,47 @@
 
   function syncBotScrollVisibility() {
     if (!isBotEnabledByAdmin()) {
-      root.classList.remove("is-visible");
-      root.style.pointerEvents = "none";
+      canvas.classList.remove("is-visible");
+      botHit.classList.remove("is-visible");
+      homeHit.classList.remove("is-visible");
       return;
     }
-    const shouldShow = !isHomePage || isChatOpen || window.scrollY > Math.max(220, window.innerHeight * 0.45);
-    const firstReveal = shouldShow && !botRevealed;
-    botRevealed = shouldShow;
-    root.classList.toggle("is-visible", shouldShow);
-    root.style.pointerEvents = shouldShow ? "" : "none";
-    if (firstReveal && !isChatOpen) {
+    // Task 1: On homepage, ONLY show Santa AI bot & chat box after scrolling down past the top hero!
+    const scrolledDown = !isHomePage || window.scrollY > Math.max(220, window.innerHeight * 0.45);
+    const firstReveal = scrolledDown && !botRevealed;
+    botRevealed = scrolledDown;
+    canvas.classList.toggle("is-visible", scrolledDown);
+    botHit.classList.toggle("is-visible", scrolledDown);
+    homeHit.classList.toggle("is-visible", scrolledDown);
+    if (!scrolledDown) {
+      bubble.classList.remove("is-open");
+      if (isChatOpen) closeChat();
+    }
+
+    if (scrolledDown && !state.hasWalkedOutOnce) {
+      state.hasWalkedOutOnce = true;
       setTimeout(() => {
-        if (!isChatOpen && botRevealed && isBotEnabledByAdmin()) showBubble(LANG_PACK[botLang].greet, 4000);
-      }, 450);
-    }
-  }
-
-  function startMotionLoop() {
-    const { minX, maxX } = getBounds();
-    state.x = minX;
-    state.targetX = Math.min(maxX, Math.max(minX + 160, Math.round(window.innerWidth * 0.72)));
-    state.mode = "walk";
-    root.style.setProperty("--santa-x", `${state.x}px`);
-    syncModeUI();
-    syncBotScrollVisibility();
-    window.addEventListener("scroll", syncBotScrollVisibility, { passive: true });
-
-    if (!isHomePage) {
-      setTimeout(() => {
-        if (!isChatOpen) showBubble(LANG_PACK[botLang].greet, 4000);
-      }, 900);
-    }
-
-    if (reduceMotion) {
-      santaImg.src = POSES.hi;
-      return;
-    }
-
-    function tick(now) {
-      if (!state.lastFrame) state.lastFrame = now;
-      const dt = Math.min(0.05, (now - state.lastFrame) / 1000);
-      state.lastFrame = now;
-
-      const pausedByUser = !isBotEnabledByAdmin() || !botRevealed || state.isStopped || isHovering || isChatOpen || isAngry || document.hidden;
-      const pausedAtWaypoint = now < state.pauseUntil;
-
-      if (!pausedByUser && !pausedAtWaypoint) {
-        const diff = state.targetX - state.x;
-        const dist = Math.abs(diff);
-        const isRun = state.mode === "run";
-        const speed = isRun ? 158 : 70; // px/sec
-
-        if (dist <= 4) {
-          // Reached waypoint: quick lively 1.15s pose, then immediately pick next walk/run target!
-          state.stopCount += 1;
-          const wp = WAYPOINT_POSES[state.stopCount % WAYPOINT_POSES.length];
-          triggerExpressivePose(wp.pose, wp.anim, wp.emote, 1100);
-          if (state.stopCount % 3 === 1 && !isChatOpen) {
-            showBubble(ROAM_GREETINGS[state.stopCount % ROAM_GREETINGS.length], 3400);
-          }
-          pickNextDestination();
-          state.pauseUntil = now + 1150;
-        } else {
-          const dir = diff > 0 ? 1 : -1;
-          state.facingRight = dir > 0;
-          state.x += dir * Math.min(dist, speed * dt);
-
-          root.style.setProperty("--santa-x", `${state.x.toFixed(1)}px`);
-          root.style.setProperty("--santa-flip", state.facingRight ? "1" : "-1");
-
-          if (santaImg.src !== POSES.walk) santaImg.src = POSES.walk;
-          clearActionClasses();
-          root.classList.toggle("is-running", isRun);
-          root.classList.toggle("is-walking", !isRun);
-
-          // Snow / sparkle trail behind boots
-          const puffGap = isRun ? 320 : 560;
-          if (now - state.lastPuff > puffGap) {
-            state.lastPuff = now;
-            dropBootPuff(state.facingRight, isRun);
-          }
+        if (isBotEnabledByAdmin() && botRevealed && state.phase === "at_home") {
+          callBotFromHome(LANG_PACK[botLang].greet);
         }
-      } else if (pausedByUser) {
-        root.classList.remove("is-walking", "is-running");
-      }
-
-      window.requestAnimationFrame(tick);
+      }, 500);
+    } else if (firstReveal && !isChatOpen) {
+      showBubble(LANG_PACK[botLang].greet, false, 3500);
     }
-
-    window.requestAnimationFrame(tick);
   }
 
-  window.addEventListener("resize", () => {
-    const { minX, maxX } = getBounds();
-    if (state.x > maxX) {
-      state.x = maxX;
-      root.style.setProperty("--santa-x", `${state.x}px`);
-    }
-    if (state.targetX > maxX || state.targetX < minX) {
-      pickNextDestination();
-    }
+  window.addEventListener("scroll", syncBotScrollVisibility, { passive: true });
+  window.addEventListener("storage", (e) => {
+    if (e.key === SANTA_BOT_KEY) { applyAdminBotVisibility(); syncBotScrollVisibility(); }
+  });
+  window.addEventListener("bfw:santa-toggle", () => {
+    applyAdminBotVisibility(); syncBotScrollVisibility();
   });
 
-  /* ---------------- 7. Santa AI Assistant Brain ---------------- */
+  /* ---------------- 8. Chat Rendering & Trained Blooms & Flame Wax AI Brain ---------------- */
   function appendMessage(role, contentObj) {
     const row = document.createElement("div");
     row.className = `santa-chat-row santa-chat-row--${role}`;
-
     const msgBubble = document.createElement("div");
     msgBubble.className = "santa-chat-bubble";
 
@@ -852,18 +793,15 @@
 
           const info = document.createElement("div");
           info.className = "santa-product-info";
-
           if (item.rankLabel || item.badge) {
             const badge = document.createElement("span");
             badge.className = "santa-product-badge";
             badge.textContent = item.rankLabel || item.badge;
             info.appendChild(badge);
           }
-
           const name = document.createElement("span");
           name.className = "santa-product-name";
           name.textContent = item.name;
-
           const desc = document.createElement("span");
           desc.className = "santa-product-desc";
           desc.textContent = item.description;
@@ -892,10 +830,7 @@
             const link = document.createElement("a");
             link.className = `santa-chat-action-btn${act.primary ? " santa-chat-action-btn--primary" : ""}`;
             link.href = act.href;
-            if (act.external) {
-              link.target = "_blank";
-              link.rel = "noopener noreferrer";
-            }
+            if (act.external) { link.target = "_blank"; link.rel = "noopener noreferrer"; }
             link.textContent = act.label;
             actWrap.appendChild(link);
           }
@@ -907,16 +842,35 @@
     row.appendChild(msgBubble);
     aiMessages.appendChild(row);
     aiMessages.scrollTop = aiMessages.scrollHeight;
-    return row;
   }
 
   function showTypingIndicator() {
     const row = document.createElement("div");
     row.className = "santa-chat-row santa-chat-row--bot";
-    row.innerHTML = `<div class="santa-chat-bubble santa-typing" aria-label="Santa is typing"><span></span><span></span><span></span></div>`;
+    row.innerHTML = `<div class="santa-chat-bubble santa-typing" aria-label="AI is typing"><span></span><span></span><span></span></div>`;
     aiMessages.appendChild(row);
     aiMessages.scrollTop = aiMessages.scrollHeight;
     return row;
+  }
+
+  function setDuoMode(mode, duration = 6200) {
+    state.duoMode = mode;
+    clearTimeout(state.duoTimer);
+    if (mode !== "idle") {
+      state.duoTimer = setTimeout(() => {
+        state.duoMode = "idle";
+      }, duration);
+    }
+  }
+
+  function getOfferProducts() {
+    return getProducts()
+      .filter((p) => p && p.offer && String(p.offer).trim().length > 0)
+      .slice(0, 5)
+      .map((item) => ({
+        ...item,
+        rankLabel: `OFFER · ${String(item.offer).trim()}`
+      }));
   }
 
   function generateAIReply(rawQuery) {
@@ -924,293 +878,255 @@
     const detected = detectIndianLang(rawQuery);
     if (detected !== botLang && LANG_PACK[detected]) {
       botLang = detected;
-      langSelect.value = detected;
       aiInput.placeholder = LANG_PACK[detected].placeholder;
+      renderChipsForLang(detected);
     }
     const L = LANG_PACK[botLang] || LANG_PACK.en;
     const products = getProducts();
 
-    // If user selected or typed an Indian language (non-English), reply natively in that Indian language!
-    if (botLang !== "en" && !/\b(stop|pause|walk|run|sprint)\b/.test(q)) {
-      if (/\b(hi|hello|hey|vanakkam|namaste|namaskaram|namaskara|nomoshkar|kem cho|merry|christmas)\b|வணக்கம்|नमस्ते|నమస్కారం|നമസ്കാരം|ನಮಸ್ಕಾರ|নমস্কার|નમસ્તે/.test(q)) {
-        return { pose: POSES.hi, text: L.greet, actions: [{ label: "Shop ", href: "shop.html", primary: true }, { label: "Contact ", href: "contact.html" }] };
-      }
-      if (/\b(price|cost|rate|vilai|kitna)\b|விலை|कीमत|ధర|വില|ಬೆಲೆ|दाम|કિંમત/.test(q)) {
-        return { pose: POSES.scroll, text: L.price, actions: [{ label: "WhatsApp ", href: buildWhatsAppUrl(rawQuery), external: true, primary: true }, { label: "Contact ", href: "contact.html" }] };
-      }
-      if (/\b(gift|bulk|custom|wedding|hamper|xmas|christmas)\b|பரிசு|उपहार|గిఫ్ట్|സമ്മാനം|ಉಡುಗೊರೆ|भेटवस्तू|উপহার|ભેટ/.test(q)) {
-        return { pose: POSES.winkGift, text: L.gifts, actions: [{ label: "Contact ", href: "contact.html", primary: true }, { label: "Shop ", href: "shop.html" }] };
-      }
-      if (/\b(contact|phone|whatsapp|where|location|address)\b|தொடர்பு|संपर्क|సంప్రదించండి|ബന്ധപ്പെടാം|ಸಂಪರ್ಕಿಸಿ|যোগাযোগ|સંપર્ક/.test(q)) {
-        return { pose: POSES.hi, text: L.contact, actions: [{ label: "Contact ", href: "contact.html", primary: true }, { label: "WhatsApp ", href: buildWhatsAppUrl(rawQuery), external: true }] };
-      }
-      if (/\b(candle|rose|tulip|diya|bubble|shop|product|popular|top|best)\b|மெழுகுவர்த்தி|मोमबत्ती|క్యాండిల్|മെഴുകുതിരി|ಕ್ಯಾಂಡಲ್|मेणबत्ती|মোমবাতি|મીણબત્તી/.test(q)) {
-        return { pose: POSES.walk, text: L.candles, products: getTopPopularCandles(5), actions: [{ label: "Shop ", href: "shop.html", primary: true }, { label: "Contact ", href: "contact.html" }] };
-      }
-      return { pose: POSES.cheer, text: L.fallback, actions: [{ label: "Shop ", href: "shop.html", primary: true }, { label: "WhatsApp ", href: buildWhatsAppUrl(rawQuery), external: true }] };
-    }
-
-    // 0. Trained Conversational Greetings, Compliments & Everyday Customer Q&A
-    if (/\b(sorry|forgive|calm down|chill|relax|my bad|apologize|apologies)\b/.test(q)) {
-      calmDownSanta(false);
-      sparkleBurst(8);
+    // Santa AI & Santa Claus Playful Fight Scene
+    if (/\b(fight|fighting|battle|vs|punch|argue|quarrel|clash)\b/.test(q)) {
+      setDuoMode("fight", 6500);
+      spawnParticles("angry");
       return {
-        pose: POSES.party,
-        text: "Aww, no worries at all — forgiven! Happy Santa is back! How can I help you explore our handmade candles today?",
+        emotion: "angry",
+        text: "Look up at the chat border! Santa AI and Santa Claus are having a playful fight over who brings better handmade candle gifts! Type 'gift' or 'sorry' to make them team up again!",
         actions: [
-          { label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") }
+          { label: "Show My Gift / Offers", primary: true, onClick: () => handleUserQuery("Santaclaus where are you my gift?") },
+          { label: "Make Peace", onClick: () => handleUserQuery("sorry") }
         ]
       };
     }
 
-    if (/\b(angry|mad|upset|grumpy|why are you angry)\b/.test(q)) {
+    // "Santa Claus where are you my gift?" / Offer Showcase (live Admin-set offers!)
+    if (/\b(where are you my gift|where is my gift|my gift|santaclaus|santa claus|offer|offers|discount|discounts|deal|deals|special offer)\b/.test(q)) {
+      setDuoMode("gift", 7200);
+      spawnParticles("surprise");
+      const offerItems = getOfferProducts();
+      if (offerItems.length) {
+        return {
+          emotion: "surprise",
+          text: `Ho Ho Ho! Santa Claus is right here on your chat border with ${offerItems.length} special gift offer${offerItems.length > 1 ? "s" : ""} for you — tap any candle to claim:`,
+          products: offerItems,
+          actions: [
+            { label: "Claim Offer on WhatsApp", href: buildWhatsAppUrl("Hi Blooms & Flame Wax! I saw the Santa Gift Offers and would like to order!"), external: true, primary: true },
+            { label: "View Full Shop", href: "shop.html" }
+          ]
+        };
+      }
+      const giftPicks = products.filter((p) => ["god-of-love", "festive-diya-gift-box", "peony-heart"].includes(p.id)).map((p, i) => ({
+        ...p,
+        rankLabel: i === 0 ? "GIFT PICK" : (p.badge || "SPECIAL GIFT")
+      }));
       return {
-        pose: POSES.angry,
-        text: "Hmph! I only get grumpy when someone over-clicks and pokes me too fast! Say 'sorry' or ask about our handmade candles and I will smile right away!",
+        emotion: "surprise",
+        text: "Ho Ho Ho! Santa Claus is right here on your chat border with our special handmade gift candles! Message us on WhatsApp for exclusive festive bundle offers:",
+        products: giftPicks.length ? giftPicks : getTopPopularCandles(3),
         actions: [
-          { label: "Sorry Santa!", primary: true, onClick: () => calmDownSanta(true) },
-          { label: "Top Popular Candles", onClick: () => handleUserQuery("Show me popular candles") }
+          { label: "Ask Gift Offer on WhatsApp", href: buildWhatsAppUrl("Hi Blooms & Flame Wax! Santa Claus sent me — could you share your latest gift offers?"), external: true, primary: true },
+          { label: "Explore Shop", href: "shop.html" }
         ]
       };
     }
 
-    if (/\b(how are you|how r u|how are u|how're you|how do you do|how is it going|how's it going|what's up|whats up|wassup|how you doing|hru)\b/.test(q)) {
-      triggerExpressivePose(POSES.hi, "is-waving", "", 1500);
+    // Cold Attack / Crystal Freeze Emotion & Melt with Warm Candlelight
+    if (/\b(cold|freeze|frozen|ice|icy|frost|crystal|snowball|blizzard|brrr|cold attack|ice attack|chill attack)\b/.test(q)) {
+      spawnParticles("frozen");
       return {
-        pose: POSES.hi,
-        text: "Hello! I am doing great, thank you for asking! Always bright and ready to help you find the perfect handmade candle. How are you doing today?",
+        emotion: "frozen",
+        text: "Brrr!! Cold crystal attack! I am frozen solid inside an ice crystal! Tap below or type 'warm' / 'melt' to thaw me with warm candlelight!",
+        actions: [
+          { label: "Melt with Candle!", primary: true, onClick: () => handleUserQuery("warm melt") }
+        ]
+      };
+    }
+
+    if (/\b(warm|melt|thaw|fire|heat|unfreeze)\b/.test(q)) {
+      return {
+        emotion: "happy",
+        text: "Phew! Warm handmade candlelight melted the ice crystal right away! Thank you for warming me up!"
+      };
+    }
+
+    // Move / Don't Move lock commands
+    if (/\b(don't move|dont move|do not move|stop moving|stay here|lock move|pin)\b/.test(q)) {
+      setMoveLocked(true, false);
+      return {
+        emotion: "cool",
+        text: "Got it! Locked in 'Don't Move' mode — I will stay right here until you tap 'Allow Move' or type 'move'."
+      };
+    }
+
+    if (/\b(allow move|start moving|unfreeze|unlock move|you can move)\b/.test(q) || /^move[\s!.]*$/.test(q)) {
+      setMoveLocked(false, false);
+      return {
+        emotion: "happy",
+        text: "Movement unlocked! You can drag me anywhere on screen or send me Home anytime."
+      };
+    }
+
+    // Go Home / Come Back commands (works in any language)
+    if (/\b(go home|walk home|sleep|nap|bye|goodbye|good bye|see you|good night)\b/.test(q)) {
+      return {
+        emotion: "goodbye",
+        walkHome: true,
+        text: "Goodbye! I will walk back to my Home Cottage now. Tap me or send a message anytime to call me back!"
+      };
+    }
+
+    if (/\b(come back|call bot|wake up|walk here)\b/.test(q)) {
+      return {
+        emotion: "happy",
+        callBack: true,
+        text: "I am right here and happy to help! What candles would you like to explore?"
+      };
+    }
+
+    // Non-English Indian language native replies (12 major Indian languages supported silently)
+    if (botLang !== "en") {
+      if (/\b(hi|hello|hey|vanakkam|namaste|namaskaram|namaskara|nomoshkar|kem cho|sat sri akal|salam)\b|வணக்கம்|नमस्ते|నమస్కారం|നമസ്കാരം|ನಮಸ್ಕಾರ|নমস্কার|નમસ્તે|ਸਤ ਸ੍ਰੀ ਅਕਾਲ|ନମସ୍କାର|السلام|নমস্কাৰ/.test(q)) {
+        return { emotion: "happy", text: L.greet, actions: [{ label: "Shop", href: "shop.html", primary: true }, { label: "Contact", href: "contact.html" }] };
+      }
+      if (/\b(price|cost|rate|vilai|kitna)\b|விலை|कीमत|ధర|വില|ಬೆಲೆ|दाम|કિંમત|ਕੀਮਤ|ମୂଲ୍ୟ|قیمت|দাম/.test(q)) {
+        return { emotion: "thinking", text: L.price, actions: [{ label: "WhatsApp", href: buildWhatsAppUrl(rawQuery), external: true, primary: true }, { label: "Contact", href: "contact.html" }] };
+      }
+      if (/\b(gift|bulk|custom|wedding|hamper)\b|பரிசு|उपहार|గిఫ్ట్|സമ്മാനം|ಉಡುಗೊರೆ|भेटवस्तू|উপহার|ભેટ|ਤੋਹਫ਼|ଉପହାର|تحف|উপহাৰ/.test(q)) {
+        return { emotion: "surprise", text: L.gifts, actions: [{ label: "Contact", href: "contact.html", primary: true }, { label: "Shop", href: "shop.html" }] };
+      }
+      if (/\b(contact|phone|whatsapp|where|location|address)\b|தொடர்பு|संपर्क|సంప్రదించండి|ബന്ധപ്പെടാം|ಸಂಪರ್ಕಿಸಿ|যোগাযোগ|સંપર્ક|ਸੰਪਰਕ|ଯୋଗାଯୋଗ|رابطہ/.test(q)) {
+        return { emotion: "happy", text: L.contact, actions: [{ label: "Contact", href: "contact.html", primary: true }, { label: "WhatsApp", href: buildWhatsAppUrl(rawQuery), external: true }] };
+      }
+      if (/\b(candle|rose|tulip|diya|bubble|shop|product|popular|top|best)\b|மெழுகுவர்த்தி|मोमबत्ती|క్యాండిల్|മെഴുകുതിരി|ಕ್ಯಾಂಡಲ್|मेणबत्ती|মোমবাতি|મીણબત્તી|ਮੋਮਬੱਤੀ|ମହମବତୀ|موم بتی|মমবাতি/.test(q)) {
+        return { emotion: "excited", text: L.candles, products: getTopPopularCandles(5), actions: [{ label: "Shop", href: "shop.html", primary: true }, { label: "Contact", href: "contact.html" }] };
+      }
+      return { emotion: "happy", text: L.fallback, actions: [{ label: "Shop", href: "shop.html", primary: true }, { label: "WhatsApp", href: buildWhatsAppUrl(rawQuery), external: true }] };
+    }
+
+    // Conversational & Emotion-Aware Replies
+    if (/\b(sorry|forgive|calm down|chill|relax|my bad)\b/.test(q)) {
+      state.clickTimestamps = [];
+      setDuoMode("idle", 0);
+      return { emotion: "happy", text: "Aww, forgiven! Santa AI & Santa Claus are best friends again. How can I help you with our handmade candles?" };
+    }
+    if (/\b(angry|mad|grumpy)\b/.test(q)) {
+      return { emotion: "angry", text: "Grrr! My visor eyes glow red when poked too fast! Say 'sorry' or ask about candles and I will smile right away." };
+    }
+    if (/\b(sad|cry|lonely|bad day|upset)\b/.test(q)) {
+      return { emotion: "sad", text: "Oh no, I am sorry you are feeling down. Warm candlelight helps — would you like to see our comforting floral candles?" };
+    }
+    if (/\b(how are you|how r u|how are u|how's it going|what's up|whats up|hru)\b/.test(q)) {
+      return {
+        emotion: "happy",
+        text: "Hello! I am doing wonderful, thank you for asking! Always charged up and ready to help you find handmade candles. How are you doing today?",
         actions: [
           { label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") },
           { label: "Candle Types", onClick: () => handleUserQuery("What are candle types?") }
         ]
       };
     }
-
-    if (/^(hi+|hello+|hey+|hlo+|helo+|hai+|good morning|good afternoon|good evening|namaste|vanakkam|greetings)(\s+(santa|bot|ai|there|friend|bro|dear|team))?[\s!.,?]*$/i.test(q)) {
-      triggerExpressivePose(POSES.hi, "is-waving", "", 1500);
+    if (/^(hi+|hello+|hey+|hlo+|helo+|hai+|good morning|good afternoon|good evening|namaste|vanakkam)(\s+(santa|lexa|bot|ai|there|friend))?[\s!.,?]*$/i.test(q)) {
       return {
-        pose: POSES.hi,
-        text: "Hello! Welcome to Blooms & Flame Wax. I am Santa AI, your friendly candle assistant. How can I help you today? Ask me about candle types, prices, popular candles, or custom colours!",
-        actions: [
-          { label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") },
-          { label: "Candle Types", onClick: () => handleUserQuery("What are candle types?") }
-        ]
-      };
-    }
-
-    if (/\b(i am fine|i'm fine|im fine|i am good|i'm good|im good|doing good|doing great|all good|i am great|pretty good)\b/.test(q)) {
-      return {
-        pose: POSES.cheer,
-        text: "So glad to hear you are doing great! Let me know what you are looking for today — I can show off our top popular candles, explain candle types, or share pricing & custom colours.",
-        actions: [
-          { label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") },
-          { label: "Custom Colours", onClick: () => handleUserQuery("Custom colours and fragrances") }
-        ]
-      };
-    }
-
-    if (/\b(candle types|types of candle|types of candles|what are candle|what kind of candle|what kinds of candle|varieties|categories|what candles do you)\b/.test(q)) {
-      return {
-        pose: POSES.scroll,
-        text: "We hand-pour 4 signature candle types in our Kattangudi studio:\n1) Floral Blooms — sculpted roses, tulips, daisies, lotuses & daffodils.\n2) Love & Gifting — romantic keepsakes like God of Love Couple Rose, Peony Heart & Holding Hands Heart.\n3) Sculpted Bubbles — modern decor pieces like Mint Bubble Cube, Peach Bubble Sphere & Marigold Bubble Ball.\n4) Festive Diyas — colourful wax-filled terracotta diyas packed in gift boxes.",
-        actions: [
-          { label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") },
-          { label: "Browse All 16 Candles", href: "shop.html" }
-        ]
-      };
-    }
-
-    if (/\b(beautiful|beatutifull|beautifull|beutiful|cute|lovely|handsome|pretty|adorable|looking good|looks good|look like|looks nice|so nice|so cute)\b/.test(q)) {
-      sparkleBurst(10);
-      triggerExpressivePose(POSES.party, "is-ecstatic", "", 1600);
-      return {
-        pose: POSES.party,
-        text: "Aww, thank you so much! You just made my day! Our handmade candles are crafted with the same love and detail so they look just as beautiful in your home.",
-        actions: [
-          { label: "See Top Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") }
-        ]
-      };
-    }
-
-    if (/\b(wow+|woow+|woah+|whoa+|amazing|awesome|fantastic|superb|wonderful|omg|mind blowing|incredible)\b/.test(q)) {
-      sparkleBurst(8);
-      triggerExpressivePose(POSES.cheer, "is-jumping", "", 1400);
-      return {
-        pose: POSES.cheer,
-        text: "Right?! Every single petal and bubble is hand-poured in small batches at our Kattangudi studio — no factory shortcuts! Would you like to see our Top 5 Popular Candles or ask about custom colours?",
-        actions: [
-          { label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") },
-          { label: "Custom Colours", onClick: () => handleUserQuery("Custom colours and fragrances") }
-        ]
-      };
-    }
-
-    if (/^(why|why\?+|reason|reasons|tell me why|why blooms|why handmade|why soy|why choose)[\s!.,?]*$/i.test(q) || /\b(why handmade|why soy|why choose|why blooms|why this)\b/.test(q)) {
-      return {
-        pose: POSES.scroll,
-        text: "Great question! Here is why customers love Blooms & Flame Wax:\n1) Small-Batch Hand-Poured (since 1999 in Kattangudi) — every sculpted petal stays crisp and unique.\n2) Clean Soy & Artisanal Wax — gives a steady, warm glow.\n3) Custom Event Colours — we match your exact wedding, birthday, or festive theme.\nAsk me 'candle care' if you also want the reasons behind wick trimming and burning tips!",
-        actions: [
-          { label: "Candle Care Reasons", primary: true, onClick: () => handleUserQuery("Candle care tips and reasons") },
-          { label: "Top Popular Candles", onClick: () => handleUserQuery("Show me popular candles") }
-        ]
-      };
-    }
-
-    if (/\b(who are you|what is your name|whats your name|your name|are you a bot|are you ai|what can you do|introduce yourself)\b/.test(q)) {
-      return {
-        pose: POSES.hi,
-        text: "Hello! I am Santa AI, the virtual assistant for Blooms & Flame Wax (hand-poured candles made in Kattangudi, Tamil Nadu since 1999). I can show our top candles, explain candle types & prices, guide you on gifts & custom colours, or connect you directly to our makers!",
+        emotion: "happy",
+        text: "Hello! Welcome to Blooms & Flame Wax. How can I help you today? Ask about candle types, top popular candles, custom colours, prices, or candle care!",
         actions: [
           { label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") },
           { label: "Help Center", onClick: () => handleUserQuery("Help center support") }
         ]
       };
     }
-
-    if (/\b(bye|goodbye|good bye|see you|good night|goodnight|take care|cya)\b/.test(q)) {
+    if (/\b(i am fine|i'm fine|im fine|i am good|i'm good|im good|doing good|doing great|all good)\b/.test(q)) {
       return {
-        pose: POSES.hi,
-        text: "Goodbye! Thank you for chatting with Blooms & Flame Wax. Wishing you a warm and glowing day — feel free to come back anytime!"
+        emotion: "excited",
+        text: "So glad to hear you are doing great! Let me know if you want to browse our Top 5 Popular Candles or ask about custom gift hampers.",
+        actions: [{ label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") }]
       };
     }
-
-    if (/^(ok|okay|k|kk|sure|alright|got it|cool|nice|super|great|fine)[\s!.,?]*$/i.test(q)) {
+    if (/\b(beautiful|beatutifull|beautifull|beutiful|cute|lovely|handsome|pretty|adorable|love you|like you)\b/.test(q)) {
       return {
-        pose: POSES.cheer,
-        text: "Awesome! If you need anything else — like candle types, prices, top popular candles, or candle care tips — just type your question anytime.",
+        emotion: "love",
+        text: "Aww, thank you so much! You are making my visor glow with hearts! Our hand-poured candles are crafted with the same love.",
+        actions: [{ label: "See Top Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") }]
+      };
+    }
+    if (/\b(wow+|woow+|woah+|amazing|awesome|fantastic|superb|wonderful|omg|excited)\b/.test(q)) {
+      return {
+        emotion: "excited",
+        text: "Right?! Every single petal and bubble is hand-poured in small batches at our Kattangudi studio! Want to see our Top 5 Popular Candles?",
+        actions: [{ label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") }]
+      };
+    }
+    if (/\b(cool|swag|sunglasses|boss)\b/.test(q)) {
+      return { emotion: "cool", text: "You know it! Putting on my cool shades right now. Ready to pick a signature candle?" };
+    }
+    if (/\b(shy|blush)\b/.test(q)) {
+      return { emotion: "shy", text: "Hehe, you are making me blush! Let me help you pick a sweet floral candle." };
+    }
+    if (/\b(dance|party|jump|celebrate)\b/.test(q)) {
+      return { emotion: "happy", text: "Woohoo! Watch my happy dance right now!" };
+    }
+    if (/\b(thank|thanks|thx|ty)\b/.test(q)) {
+      return { emotion: "thanks", text: "You are most welcome! Wishing you warm candlelight and joyful moments!" };
+    }
+    if (/\b(candle types|types of candle|types of candles|what are candle|what kind of candle|varieties|categories)\b/.test(q)) {
+      return {
+        emotion: "thinking",
+        text: "We hand-pour 4 signature candle types in our Kattangudi studio:\n1) Floral Blooms — sculpted roses, tulips, daisies, lotuses & daffodils.\n2) Love & Gifting — romantic keepsakes like God of Love Couple Rose, Peony Heart & Holding Hands Heart.\n3) Sculpted Bubbles — Mint Bubble Cube, Peach Bubble Sphere & Marigold Bubble Ball.\n4) Festive Diyas — colourful wax-filled terracotta diyas in gift boxes.",
         actions: [
-          { label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") }
+          { label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") },
+          { label: "Browse All 16 Candles", href: "shop.html" }
         ]
       };
     }
+    if (/^(why|why\?+|reason|reasons|tell me why|why blooms|why handmade|why soy|why choose)[\s!.,?]*$/i.test(q) || /\b(why handmade|why soy|why choose|why blooms)\b/.test(q)) {
+      return {
+        emotion: "thinking",
+        text: "Here is why customers choose Blooms & Flame Wax:\n1) Small-Batch Hand-Poured (since 1999 in Kattangudi) — every petal stays crisp and unique.\n2) Clean Soy & Artisanal Wax — steady, warm glow.\n3) Custom Event Colours — matched to your wedding, birthday, or festival theme.",
+        actions: [{ label: "Candle Care Reasons", primary: true, onClick: () => handleUserQuery("Candle care tips and reasons") }]
+      };
+    }
 
-    // 1a. Help Center, Product Guidance, Custom Colours & Candle Care (with clear reasons)
+    // Help Center, Product Guidance, Custom Colours, Candle Care
     if (/\b(help center|help|support|faq|status|track|how to order|ordering)\b/.test(q)) {
       return {
-        pose: POSES.scroll,
-        text: "Welcome to our Help Center! Here is how we support you:\n1) Ordering: Tap Contact on any candle to pre-fill your enquiry, or message us on WhatsApp (+91 78713 26620).\n2) Enquiry Status: Share your name & product on WhatsApp for an instant update.\n3) Hours: Studio Tue–Sat 10 AM–6 PM IST | WhatsApp Daily 9 AM–9 PM IST.\n4) Delivery: Pan-India cushioned packaging so sculpted petals arrive safely.",
+        emotion: "thinking",
+        text: "Welcome to our Help Center:\n1) Ordering: Tap Contact on any candle to pre-fill your enquiry, or message us on WhatsApp (+91 78713 26620).\n2) Status: Share your name & product on WhatsApp for an instant update.\n3) Hours: Studio Tue–Sat 10 AM–6 PM IST | WhatsApp Daily 9 AM–9 PM IST.\n4) Delivery: Pan-India cushioned packaging so sculpted petals arrive safely.",
         actions: [
-          { label: "WhatsApp Help", href: buildWhatsAppUrl("Hello Blooms & Flame Wax Help Center! I need assistance with: " + rawQuery), external: true, primary: true },
+          { label: "WhatsApp Help", href: buildWhatsAppUrl("Hello Blooms & Flame Wax Help Center! " + rawQuery), external: true, primary: true },
           { label: "Contact Form", href: "contact.html#contact-form" }
         ]
       };
     }
-
     if (/\b(guidance|guide|recommend|suggest|which candle|best for|occasion|choose|choosing)\b/.test(q)) {
       return {
-        pose: POSES.hi,
-        text: "Product Guidance — here is how to pick the right candle and why:\n• Weddings & Anniversaries: God of Love Couple Rose or Peony Heart (romantic sculpted keepsakes that guests remember).\n• Home Decor & Tables: Aqua Rose Bloom, Tulip Bouquet, or Mint Bubble Cube (modern sculptural shapes that look elegant even unlit).\n• Festivals & Pooja: Festive Diya Gift Box or Scarlet Lotus (traditional warmth packed ready to gift).\n• Return Gifts: Blush Daisy, Ivory & Teal Daisy, or Marigold Bubble Ball (compact, budget-friendly, and individually sealed).",
-        actions: [
-          { label: "Browse All 16 Candles", href: "shop.html", primary: true },
-          { label: "Ask for Custom Pick", href: buildWhatsAppUrl("Hello! Please guide me on choosing candles for my occasion."), external: true }
-        ]
+        emotion: "happy",
+        text: "Product Guidance — how to pick the right candle and why:\n• Weddings & Anniversaries: God of Love Couple Rose or Peony Heart (romantic sculpted keepsakes).\n• Home Decor: Aqua Rose Bloom, Tulip Bouquet, or Mint Bubble Cube (sculptural elegance even unlit).\n• Festivals & Pooja: Festive Diya Gift Box or Scarlet Lotus.\n• Return Gifts: Blush Daisy, Ivory & Teal Daisy, or Marigold Bubble Ball (compact & individually sealed).",
+        actions: [{ label: "Browse All 16 Candles", href: "shop.html", primary: true }]
       };
     }
-
     if (/\b(custom|colour|color|colors|colours|shade|fragrance|scent|smell|personalize|theme)\b/.test(q)) {
       return {
-        pose: POSES.winkGift,
-        text: "Custom Colours & Fragrances:\nYes! Because we hand-pour every batch in small quantities at our Kattangudi studio, we can match your exact wedding, birthday, or festive colour theme (pastels, crimson, ivory, mint, marigold, and more) and pair it with your preferred fragrance.\nReason we recommend booking a few days early: handmade soy & artisanal wax needs slow curing time so colours stay smooth and crisp without cracks.",
+        emotion: "surprise",
+        text: "Custom Colours & Fragrances:\nYes! Because we hand-pour in small batches at our Kattangudi studio, we can match your exact wedding, birthday, or festive colour theme and fragrance.\nReason to book early: handmade soy & artisanal wax needs slow curing time so colours stay smooth without cracks.",
         actions: [
-          { label: "Request Custom Colours", href: buildWhatsAppUrl("Hello Blooms & Flame Wax! I want custom candle colours/fragrances: " + rawQuery), external: true, primary: true },
+          { label: "Request Custom Colours", href: buildWhatsAppUrl("Hello! I want custom candle colours/fragrances: " + rawQuery), external: true, primary: true },
           { label: "Contact Form", href: "contact.html#contact-form" }
         ]
       };
     }
-
     if (/\b(care|wick|trim|burn|melt|soot|smoke|tunnel|dish|plate|sunlight|draft|how to use|maintain)\b/.test(q)) {
       return {
-        pose: POSES.cheer,
-        text: "Candle Care Tips & The Reasons Behind Them:\n1) Trim the wick to 5 mm before every lighting — Reason: a shorter wick gives a steady, clean flame and prevents black smoke or soot.\n2) Always place sculpted/floral candles on a heat-safe dish — Reason: pillar & floral wax melts outward rather than inside a jar, so a dish protects your table.\n3) Keep away from fans & AC drafts — Reason: moving air causes uneven melting (tunneling) and faster wax burn.\n4) Store away from direct sunlight — Reason: UV heat can soften soy wax and fade handmade colours.",
-        actions: [
-          { label: "Ask Care Question", href: buildWhatsAppUrl("Hello! I have a candle care question: " + rawQuery), external: true, primary: true },
-          { label: "Explore Candles", href: "shop.html" }
-        ]
+        emotion: "thinking",
+        text: "Candle Care Tips & Reasons:\n1) Trim wick to 5 mm before lighting — Reason: steady clean flame, prevents smoke/soot.\n2) Use a heat-safe dish — Reason: sculpted floral wax melts outward, protecting your table.\n3) Avoid fans & AC drafts — Reason: moving air causes uneven tunneling.\n4) Keep out of direct sunlight — Reason: UV heat softens soy wax and fades handmade colours.",
+        actions: [{ label: "Explore Candles", href: "shop.html", primary: true }]
       };
     }
 
-    // 1. Live Motion & Fun Animation Commands
-    if (/\b(stop|pause|stay|freeze|halt|rest)\b/.test(q)) {
-      setStopped(true);
+    // Popular / Top Candles Showcase
+    if (/\b(popular|best|bestseller|top|trending|featured|showcase|collection|catalog|catalogue|all candles)\b/.test(q)) {
       return {
-        pose: POSES.base,
-        text: "Ho Ho Ho!  I've stopped right here and will stay put! Tap ▶ anytime or type 'walk' or 'run' to get me moving again.",
-        actions: [
-          { label: "Resume Walk ", primary: true, onClick: () => handleUserQuery("walk") },
-          { label: "Start Running ", onClick: () => handleUserQuery("run") }
-        ]
-      };
-    }
-
-    if (/\b(start|resume|move|go)\b/.test(q) && state.isStopped) {
-      setStopped(false);
-      return {
-        pose: POSES.hi,
-        text: "Ho Ho Ho! I'm back on my feet and moving across the screen again! ",
-        actions: [
-          { label: "Watch Me Move ", primary: true, onClick: () => closeChat() }
-        ]
-      };
-    }
-
-    if (/\b(run|sprint|fast|jog|race)\b/.test(q)) {
-      state.isStopped = false;
-      state.forcedMode = "run";
-      state.mode = "run";
-      state.pauseUntil = 0;
-      syncModeUI();
-      triggerExpressivePose(POSES.cheer, "is-jumping", "", 900);
-      return {
-        pose: POSES.cheer,
-        text: "Ho Ho Ho! Turbo sleigh-boots activated!  Close this chat or watch below — I'm sprinting across the website now!",
-        actions: [
-          { label: "Watch Me Run! ", primary: true, onClick: () => closeChat() },
-          { label: "Switch to Walk ", onClick: () => handleUserQuery("walk") }
-        ]
-      };
-    }
-
-    if (/\b(walk|slow|stroll)\b/.test(q)) {
-      state.isStopped = false;
-      state.forcedMode = "walk";
-      state.mode = "walk";
-      state.pauseUntil = 0;
-      syncModeUI();
-      return {
-        pose: POSES.walkPose,
-        text: "Got it! Switching to a calm festive stroll across the page. ",
-        actions: [
-          { label: "Watch Me Walk ", primary: true, onClick: () => closeChat() },
-          { label: "Auto Walk + Run ", onClick: () => { state.forcedMode = "auto"; state.isStopped = false; syncModeUI(); closeChat(); } }
-        ]
-      };
-    }
-
-    if (/\b(dance|party|jump|celebrate)\b/.test(q)) {
-      triggerExpressivePose(POSES.dance, "is-dancing", "", 2200);
-      sparkleBurst(10);
-      return {
-        pose: POSES.dance,
-        text: "Woohoo! Jingle bells & candle glow — Santa is dancing for you! "
-      };
-    }
-
-    if (/\b(card|surprise|greeting card)\b/.test(q)) {
-      giftBurst();
-      setTimeout(() => openGreetingCard(), 350);
-      return {
-        pose: POSES.winkGift,
-        text: "Opening a special Christmas Greeting Card from Blooms & Flame Wax! "
-      };
-    }
-
-    // 2. Popular / Top / Best Sellers Showcase (show top candles off first!)
-    if (/\b(popular|best|bestseller|bestsellers|top|trending|featured|famous|show off|showcase|collection|catalog|catalogue|all candles|show me candles)\b/.test(q)) {
-      const topCandles = getTopPopularCandles(5);
-      return {
-        pose: POSES.scroll,
+        emotion: "excited",
         text: "Here are our Top 5 Popular Hand-Poured Candles from Blooms & Flame Wax — tap any candle to view it in our shop:",
-        products: topCandles,
+        products: getTopPopularCandles(5),
         actions: [
           { label: "View All 16 Candles", href: "shop.html", primary: true },
           { label: "Custom / Bulk Order", href: "contact.html" }
@@ -1218,162 +1134,138 @@
       };
     }
 
-    // 3. Direct Product Search
-    const STOP_WORDS = new Set([
-      "the", "for", "and", "show", "candle", "candles", "want", "looking", "need", "have", "you", "your", "me", "some",
-      "how", "are", "what", "who", "why", "where", "when", "can", "will", "good", "fine", "well", "nice", "hello", "hey",
-      "from", "this", "that", "with", "about", "please", "tell", "give", "much", "does", "make", "made", "best", "top"
-    ]);
-    const matchedProducts = products.filter((p) => {
-      const hay = `${p.name} ${p.category} ${p.description} ${p.badge || ""}`.toLowerCase();
-      const words = q.split(/\s+/).filter((w) => w.length > 2 && !STOP_WORDS.has(w));
-      if (!words.length) return false;
-      return words.some((w) => hay.includes(w));
-    });
-
-    if (matchedProducts.length > 0 && !/\b(where|location|address|phone|whatsapp|contact|care|burn|wick)\b/.test(q)) {
-      const top = matchedProducts.slice(0, 4);
+    // Gifts / Bulk / Wedding / Surprise (also activates Santa Claus & Santa AI Gift Duo!)
+    if (/\b(gift|gifts|present|surprise|box|wedding|return|bulk|hamper|event|festival|diwali|christmas)\b/.test(q)) {
+      setDuoMode("gift", 7000);
+      const offerItems = getOfferProducts();
+      const picks = offerItems.length
+        ? offerItems
+        : products.filter((p) => ["god-of-love", "festive-diya-gift-box", "peony-heart"].includes(p.id));
       return {
-        pose: POSES.winkGift,
-        text: `I found ${matchedProducts.length} handmade candle${matchedProducts.length > 1 ? "s" : ""} matching your search:`,
+        emotion: "surprise",
+        text: offerItems.length
+          ? "Ta-da! Santa Claus & Santa AI brought out our active special gift offers — tap any candle to view:"
+          : "Ta-da! Santa Claus & Santa AI brought out our custom Wedding, Return Gift & Festive candle hampers — shipped across India!",
+        products: picks.length ? picks : products.slice(0, 3),
+        actions: [
+          { label: "WhatsApp Bulk Quote", href: buildWhatsAppUrl("Hi Blooms & Flame Wax! I would like a bulk/gift quote."), external: true, primary: true },
+          { label: "Contact Form", href: "contact.html" }
+        ]
+      };
+    }
+
+    // Price / Order / Delivery
+    if (/\b(price|cost|rate|how much|buy|order|shipping|deliver|delivery)\b/.test(q)) {
+      return {
+        emotion: "thinking",
+        text: `Because every candle is hand-poured in small batches (with custom colour & bulk options), pricing depends on design and quantity. Message our makers on WhatsApp (${STORE.phone}) for an instant quote!`,
+        actions: [
+          { label: "Get Price on WhatsApp", href: buildWhatsAppUrl("Hi Blooms & Flame Wax! Could you share prices and availability?"), external: true, primary: true },
+          { label: "Contact Form", href: "contact.html" }
+        ]
+      };
+    }
+
+    // Location / Contact / Story
+    if (/\b(where|location|address|studio|tamil|kattangudi|contact|phone|call|whatsapp|number|about|story|who)\b/.test(q)) {
+      return {
+        emotion: "happy",
+        text: `Blooms & Flame Wax has been hand-pouring artisanal candles since ${STORE.est} at ${STORE.address}. Reach our makers at ${STORE.phone}!`,
+        actions: [
+          { label: "Chat on WhatsApp", href: buildWhatsAppUrl("Hi Blooms & Flame Wax!"), external: true, primary: true },
+          { label: "Contact Page", href: "contact.html" }
+        ]
+      };
+    }
+
+    // Direct product match
+    const STOP = new Set(["the", "for", "and", "show", "candle", "candles", "want", "need", "have", "you", "your", "how", "are", "what", "who", "why", "can", "good", "fine", "nice", "from", "this", "that", "with", "about", "please", "tell", "give"]);
+    const words = q.split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w));
+    const matched = words.length ? products.filter((p) => words.some((w) => `${p.name} ${p.category} ${p.description}`.toLowerCase().includes(w))) : [];
+    if (matched.length) {
+      const top = matched.slice(0, 4);
+      return {
+        emotion: "happy",
+        text: `I found ${matched.length} handmade candle${matched.length > 1 ? "s" : ""} matching your search:`,
         products: top,
         actions: [
           { label: "Browse Full Shop", href: "shop.html", primary: true },
-          { label: "Enquire on WhatsApp", href: buildWhatsAppUrl(`Hi Blooms & Flame Wax! I'm interested in ${top.map((t) => t.name).join(", ")}.`), external: true }
+          { label: "Enquire on WhatsApp", href: buildWhatsAppUrl(`Hi! I am interested in ${top.map((t) => t.name).join(", ")}.`), external: true }
         ]
       };
     }
 
-    // 3b. General Shop / Candles query
-    if (/\b(shop|candle|candles|all|show)\b/.test(q)) {
-      const topCandles = getTopPopularCandles(5);
-      return {
-        pose: POSES.scroll,
-        text: "Here are our Top 5 Popular Hand-Poured Candles from our Kattangudi studio — tap any candle to explore:",
-        products: topCandles,
-        actions: [
-          { label: "View All 16 Candles", href: "shop.html", primary: true },
-          { label: "Custom Order", href: "contact.html" }
-        ]
-      };
-    }
-
-    // 4. Gifts / Christmas / Wedding / Return Gifts / Bulk / Custom
-    if (/\b(gift|gifts|christmas|xmas|wedding|return|bulk|custom|colour|color|hamper|event|festival|diwali|deepavali)\b/.test(q)) {
-      const picks = products.filter((p) => ["god-of-love", "festive-diya-gift-box", "peony-heart"].includes(p.id));
-      return {
-        pose: POSES.winkGift,
-        text: "We specialize in custom Wedding, Return Gift & Christmas candle hampers!  You can choose custom colours, quantities, and gift boxing — shipped across India.",
-        products: picks.length ? picks : products.slice(0, 2),
-        actions: [
-          { label: "WhatsApp for Bulk Quote ", href: buildWhatsAppUrl("Hi Blooms & Flame Wax! I'd like to enquire about custom / bulk gift candles."), primary: true, external: true },
-          { label: "Contact Form ", href: "contact.html" }
-        ]
-      };
-    }
-
-    // 5. Price / Cost / Buy / Order
-    if (/\b(price|cost|rate|how much|buy|order|shipping|deliver|delivery)\b/.test(q)) {
-      return {
-        pose: POSES.scroll,
-        text: `Because every candle is hand-poured in small batches (with custom colour & bulk gift options), pricing depends on the design and quantity. Message our makers directly on WhatsApp (${STORE.phone}) for instant pricing & shipping across India!`,
-        actions: [
-          { label: "Get Price on WhatsApp ", href: buildWhatsAppUrl("Hi Blooms & Flame Wax! Could you share prices and availability for your candles?"), primary: true, external: true },
-          { label: "Send Enquiry ", href: "contact.html" }
-        ]
-      };
-    }
-
-    // 6. Location / Contact / Phone / WhatsApp / About
-    if (/\b(where|location|address|studio|tamil|kattangudi|contact|phone|call|whatsapp|number|about|story|who)\b/.test(q)) {
-      return {
-        pose: POSES.hi,
-        text: `Blooms & Flame Wax has been hand-pouring artisanal candles since ${STORE.est} at ${STORE.address}. Reach our handmade team directly at ${STORE.phone}!`,
-        actions: [
-          { label: "Chat on WhatsApp ", href: buildWhatsAppUrl("Hi Blooms & Flame Wax!"), primary: true, external: true },
-          { label: "Contact Page ", href: "contact.html" },
-          { label: "Our Story ", href: "about.html" }
-        ]
-      };
-    }
-
-    // 7. Candle Care
-    if (/\b(care|burn|wick|melt|tip|tips|wax|soy|scent|smell)\b/.test(q)) {
-      return {
-        pose: POSES.secret,
-        text: " Santa's Candle Care Tips: Trim the wick to ¼ inch before lighting, place sculpted floral candles on a heat-safe dish, allow an even melt pool on the first burn, and keep away from strong drafts for a clean, long glow!"
-      };
-    }
-
-    // 8. Greetings / Thanks
-    if (/\b(hi|hello|hey|merry|christmas|santa|good morning|good afternoon|good evening|namaste|vanakkam)\b/.test(q)) {
-      triggerExpressivePose(POSES.hi, "is-waving", "", 1500);
-      return {
-        pose: POSES.hi,
-        text: "Hello! Welcome to Blooms & Flame Wax! Ask me about our top popular candles, custom colours, candle care, or gift boxes — I am happy to help!",
-        actions: [
-          { label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") },
-          { label: "Explore Shop", href: "shop.html" }
-        ]
-      };
-    }
-
-    if (/\b(thank|thanks|awesome|nice|cool|love|great)\b/.test(q)) {
-      sparkleBurst(8);
-      return {
-        pose: POSES.party,
-        text: "You're most welcome! Wishing you warm candlelight and joyful moments! "
-      };
-    }
-
-    // 9. Smart Helpful Fallback
     return {
-      pose: POSES.hi,
-      text: "Ho Ho Ho! I can help you explore our 16 hand-poured candles (Floral, Love, Sculpted Bubbles & Festive Diyas), plan custom return gifts, share studio contact details, or even run & dance across your screen! What would you like to see?",
+      emotion: "happy",
+      text: "I can show you our Top 5 Popular Candles, explain candle types, custom colours, candle care reasons, or walk back Home whenever you say 'go home'!",
       actions: [
-        { label: "Popular Candles ", primary: true, onClick: () => handleUserQuery("Show me popular candles") },
-        { label: "WhatsApp Makers ", href: buildWhatsAppUrl(`Hi Blooms & Flame Wax! ${rawQuery}`), external: true }
+        { label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") },
+        { label: "WhatsApp Makers", href: buildWhatsAppUrl(`Hi Blooms & Flame Wax! ${rawQuery}`), external: true }
       ]
     };
+  }
+
+  function processReply(clean) {
+    const typingRow = showTypingIndicator();
+    setEmotion("thinking", undefined, 1500);
+
+    setTimeout(() => {
+      typingRow.remove();
+      const reply = generateAIReply(clean);
+      setEmotion(reply.emotion || "happy", undefined, reply.emotion === "surprise" ? 6500 : 5000);
+      appendMessage("bot", reply);
+      if (reply.walkHome) {
+        sendBotHome();
+      } else if (reply.callBack && (state.phase === "at_home" || state.phase === "walking_home")) {
+        callBotFromHome();
+      }
+    }, 360);
   }
 
   function handleUserQuery(text) {
     const clean = (text || "").trim();
     if (!clean) return;
     if (!isChatOpen) openChat();
-
     appendMessage("user", clean);
-    const typingRow = showTypingIndicator();
 
-    setTimeout(() => {
-      typingRow.remove();
-      const reply = generateAIReply(clean);
-      if (reply.pose) aiAvatar.src = reply.pose;
-      appendMessage("bot", reply);
-    }, 360);
+    if (state.phase === "at_home" || state.phase === "walking_home") {
+      state.pendingMessage = clean;
+      callBotFromHome("Coming right over!");
+      return;
+    }
+    if (state.phase === "walking_to_visitor") {
+      state.pendingMessage = clean;
+      return;
+    }
+    processReply(clean);
   }
 
+  /* ---------------- 9. Fixed Open / Close Chat (Preserves inert + blur fix) ---------------- */
   function openChat() {
+    if (!isBotEnabledByAdmin()) return;
     isChatOpen = true;
     bubble.classList.remove("is-open");
+    clearTimeout(state.idleHomeTimer);
     aiPanel.inert = false;
     aiPanel.classList.add("is-open");
     aiPanel.setAttribute("aria-hidden", "false");
-    root.style.setProperty("--santa-flip", "1");
-    santaImg.src = POSES.hi;
-    showEmotion("", 1800);
+    canvas.classList.add("is-chat-perched");
 
+    if (state.phase === "at_home" || state.phase === "walking_home") {
+      callBotFromHome();
+    }
     if (!chatInitialized) {
       chatInitialized = true;
       appendMessage("bot", {
         text: (LANG_PACK[botLang] || LANG_PACK.en).welcome,
         actions: [
-          { label: "Explore Shop ", href: "shop.html", primary: true },
-          { label: "Christmas Card ", onClick: () => openGreetingCard(0) }
+          { label: "Top Popular Candles", primary: true, onClick: () => handleUserQuery("Show me popular candles") },
+          { label: "Explore Shop", href: "shop.html" }
         ]
       });
     }
-    setTimeout(() => aiInput.focus(), 220);
+    syncWalkUI();
+    setTimeout(() => aiInput.focus(), 200);
   }
 
   function closeChat() {
@@ -1384,82 +1276,211 @@
     aiPanel.inert = true;
     aiPanel.classList.remove("is-open");
     aiPanel.setAttribute("aria-hidden", "true");
-    state.pauseUntil = 0;
-    if (state.isStopped) santaImg.src = POSES.base;
-    else if (!reduceMotion) santaImg.src = POSES.walk;
+    canvas.classList.remove("is-chat-perched");
+    scheduleAutoWalkHome();
   }
 
-  /* ---------------- 8. Event Listeners ---------------- */
-  root.addEventListener("mouseenter", () => {
-    isHovering = true;
-    root.style.setProperty("--santa-flip", "1");
-    if (!isChatOpen && !isAngry) {
-      santaImg.src = POSES.hi;
-      showEmotion("", 1600);
-      showBubble("Hi! Tap me to chat with Santa AI! ", 2600);
+  /* ---------------- 10. Event Listeners (Hover Love, Drag-to-Move, Over-Click Anger, Reactions) ---------------- */
+  window.addEventListener("pointermove", (e) => {
+    state.mouseX = e.clientX;
+    state.mouseY = e.clientY;
+    if (state.isDragging && e.pointerId === state.dragPointerId) {
+      const dx = e.clientX - state.dragStartX;
+      const dy = e.clientY - state.dragStartY;
+      if (!state.dragMoved && Math.hypot(dx, dy) > 8) {
+        state.dragMoved = true;
+        botHit.classList.add("is-dragging");
+        clearWalkTimers();
+        state.phase = "at_visitor";
+        state.walkT = 1;
+        setEmotion("love", "Wheee! Dragging me around!", 3200);
+      }
+      if (state.dragMoved) {
+        const marginX = 48;
+        const minY = 120;
+        const maxY = height - 18;
+        state.customX = Math.max(marginX, Math.min(width - marginX, e.clientX + state.dragOffsetX));
+        state.customY = Math.max(minY, Math.min(maxY, e.clientY + state.dragOffsetY));
+      }
+    }
+  }, { passive: true });
+
+  botHit.addEventListener("pointerenter", () => {
+    if (!state.isDragging && state.emotion !== "angry" && state.phase === "at_visitor") {
+      setEmotion("love", "Aww! Tap to chat or drag me anywhere!", 3000);
     }
   });
 
-  root.addEventListener("mouseleave", () => {
-    isHovering = false;
-    if (!isChatOpen && !isAngry && !reduceMotion) {
-      santaImg.src = state.isStopped ? POSES.base : POSES.walk;
-    }
+  botHit.addEventListener("pointerdown", (e) => {
+    if (state.moveLocked) return;
+    state.isDragging = true;
+    state.dragPointerId = e.pointerId;
+    state.dragStartX = e.clientX;
+    state.dragStartY = e.clientY;
+    state.dragOffsetX = state.botScreenX - e.clientX;
+    state.dragOffsetY = state.botScreenY - e.clientY;
+    state.dragMoved = false;
+    try { botHit.setPointerCapture(e.pointerId); } catch (_) {}
   });
 
-  // Single click opens Santa AI Chat; Double click opens Greeting Card; Over-clicking (4+ rapid clicks) triggers Angry Santa!
-  santaBtn.addEventListener("click", () => {
+  function finishDrag(e) {
+    if (!state.isDragging || (e && e.pointerId !== state.dragPointerId)) return;
+    const wasDragged = state.dragMoved;
+    state.isDragging = false;
+    state.dragPointerId = null;
+    botHit.classList.remove("is-dragging");
+    if (wasDragged) {
+      state.squish = 1.0;
+      setEmotion("happy", "Landed safely! Tap me to chat!", 2800);
+      scheduleAutoWalkHome();
+    }
+  }
+  botHit.addEventListener("pointerup", finishDrag);
+  botHit.addEventListener("pointercancel", finishDrag);
+
+  botHit.addEventListener("click", () => {
+    if (state.dragMoved) {
+      state.dragMoved = false;
+      return;
+    }
+    state.squish = 1.0;
+
+    if (state.phase === "at_home" || state.phase === "walking_home") {
+      callBotFromHome("You called me! Coming over!");
+      return;
+    }
+
     const now = Date.now();
-    recentClicks = recentClicks.filter((t) => now - t < 3500);
-    recentClicks.push(now);
+    const gap = state.clickTimestamps.length ? now - state.clickTimestamps[state.clickTimestamps.length - 1] : 9999;
+    state.clickTimestamps = state.clickTimestamps.filter((ts) => now - ts < 3800);
+    state.clickTimestamps.push(now);
+    const count = state.clickTimestamps.length;
 
-    if (recentClicks.length >= 4) {
-      lastTap = now;
-      triggerAngrySanta(recentClicks.length);
+    // Escalating Over-Click Anger Mode (rapid clicks won't flap the chat drawer!)
+    if (count >= 4) {
+      if (count >= 8) {
+        setEmotion("angry", "ENOUGH CLICKS!! Walking back Home to cool down!", 5000);
+        if (isChatOpen) closeChat();
+        state.walkHomeDelayTimer = setTimeout(() => {
+          state.phase = "walking_home";
+          syncWalkUI();
+        }, 1200);
+        state.clickTimestamps = [];
+        return;
+      }
+      const angryMsg = count >= 6
+        ? "GRRR! Stop over-clicking me! My eyes are burning red!"
+        : "Hey! Stop clicking me so much! Angry red eyes mode!";
+      setEmotion("angry", angryMsg, 5500);
+      if (isChatOpen && count === 4) {
+        appendMessage("bot", {
+          text: "Hey! Stop over-clicking me! My visor eyes are glowing red now! Say 'sorry' or tap below to calm me down.",
+          actions: [{ label: "Sorry!", primary: true, onClick: () => handleUserQuery("sorry") }]
+        });
+      }
       return;
     }
 
-    const isDouble = now - lastTap < 340;
-    lastTap = now;
-    if (isDouble) {
-      triggerExpressivePose(POSES.party, "is-ecstatic", "", 2200);
-      giftBurst();
-      openGreetingCard();
+    if (count === 3 && gap < 1400) {
+      setEmotion("thinking", "Whoa, easy there! One more click and I get angry!", 3000);
       return;
     }
+
+    if (count === 2 && gap < 650) {
+      setEmotion("shy", "Hehe, that tickles! Easy on the pokes!", 2600);
+      return;
+    }
+
     if (isChatOpen) closeChat();
-    else openChat();
+    else showOpenChatPrompt();
   });
 
-  root.querySelectorAll("[data-open-santa-ai]").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
+  if (openYesBtn) {
+    openYesBtn.addEventListener("click", (e) => {
       e.stopPropagation();
+      if (bubbleActions) bubbleActions.hidden = true;
+      bubble.classList.remove("is-open");
       openChat();
     });
+  }
+
+  if (openNoBtn) {
+    openNoBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (bubbleActions) bubbleActions.hidden = true;
+      setEmotion("happy", "Okay! Tap me anytime if you need help.", 2600);
+      scheduleAutoWalkHome();
+    });
+  }
+
+  // Live Website Reactions (also reactivates bot from hidden Home when customer interacts!)
+  let lastReactAt = 0;
+  function triggerSiteReaction(emo, msg) {
+    if (!isBotEnabledByAdmin() || !botRevealed || isChatOpen || state.emotion === "angry") return;
+    const now = Date.now();
+    if (now - lastReactAt < 2600) return;
+    lastReactAt = now;
+    if (state.phase === "at_home" || state.hiddenAtHome) {
+      callBotFromHome(msg || LANG_PACK[botLang].greet);
+      return;
+    }
+    if (state.phase !== "at_visitor") return;
+    setEmotion(emo, msg, 3200);
+    scheduleAutoWalkHome();
+  }
+
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("#bfw-lexa-hit, #bfw-lexa-home-hit, #santa-ai-panel, #bfw-lexa-bubble")) return;
+    if (e.target.closest('a[href*="contact.html"], .btn--whatsapp, .product-card__link, #contact-form button[type="submit"]')) {
+      try { sessionStorage.setItem("bfw_contact_thanks", "1"); } catch (_) {}
+      setEmotion("thanks", "Thank you! We appreciate you contacting Blooms & Flame Wax!", 3800);
+      return;
+    }
+    if (e.target.closest("[data-cycle-theme]")) {
+      triggerSiteReaction("cool", "Looking sleek in this theme!");
+      return;
+    }
+    if (e.target.closest(".product-card, .cat-card")) {
+      const picks = [
+        ["love", "Ooh, lovely candle choice!"],
+        ["excited", "One of our favourites!"],
+        ["happy", "Hand-poured in Kattangudi!"]
+      ];
+      const pick = picks[Math.floor(Math.random() * picks.length)];
+      triggerSiteReaction(pick[0], pick[1]);
+    }
+  });
+
+  let lastScrollY = window.scrollY;
+  window.addEventListener("scroll", () => {
+    const dy = Math.abs(window.scrollY - lastScrollY);
+    lastScrollY = window.scrollY;
+    if (dy > 180) {
+      triggerSiteReaction("excited", "Whoa, speedy scrolling!");
+    }
+  }, { passive: true });
+
+  homeHit.addEventListener("click", () => {
+    if (state.phase === "at_home" || state.phase === "walking_home") {
+      callBotFromHome("Coming out from Home!");
+    } else {
+      sendBotHome();
+    }
+  });
+
+  if (moveLockBtn) {
+    moveLockBtn.addEventListener("click", () => {
+      setMoveLocked(!state.moveLocked, true);
+    });
+  }
+
+  walkToggleBtn.addEventListener("click", () => {
+    const isHome = state.phase === "at_home" || state.phase === "walking_home";
+    if (isHome) callBotFromHome("Walking over to you!");
+    else sendBotHome();
   });
 
   aiClose.addEventListener("click", closeChat);
-
-  headerStopBtn.addEventListener("click", () => {
-    setStopped(!state.isStopped);
-    appendMessage("bot", state.isStopped
-      ? "Stopped right here!  Tap ▶ Play anytime to resume walking & running."
-      : "Resumed! Santa is back to walking & running across the page! ");
-  });
-
-  speedToggle.addEventListener("click", () => {
-    state.isStopped = false;
-    const next = state.mode === "run" ? "walk" : "run";
-    state.forcedMode = next;
-    state.mode = next;
-    state.pauseUntil = 0;
-    syncModeUI();
-    showEmotion(next === "run" ? "" : "", 1600);
-    appendMessage("bot", next === "run"
-      ? "Switched to Run Mode!  Close chat anytime to watch me sprint!"
-      : "Switched to Walk Mode!  Smooth festive stroll active.");
-  });
-
   aiForm.addEventListener("submit", (e) => {
     e.preventDefault();
     const val = aiInput.value;
@@ -1468,115 +1489,860 @@
   });
 
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      if (cardBackdrop.classList.contains("is-open")) closeGreetingCard();
-      else if (isChatOpen) closeChat();
-    }
+    if (e.key === "Escape" && isChatOpen) closeChat();
   });
 
-  /* ---------------- 9. Live Moment Reactions (Scroll, Cursor Close, Card/Button/Contact Clicks) ---------------- */
-  const MOMENT_REACTIONS = [
-    { pose: POSES.hi, anim: "is-waving", emote: "", msg: "Hi there! Exploring our candles? " },
-    { pose: POSES.jump, anim: "is-jumping", emote: "", msg: "Ooh, lovely choice! " },
-    { pose: POSES.dance, anim: "is-dancing", emote: "", msg: "Dancing through Christmas with you! " },
-    { pose: POSES.winkGift, anim: "is-bouncing", emote: "", msg: "Tap me for festive gift ideas! ", gift: true },
-    { pose: POSES.cheer, anim: "is-dancing", emote: "", msg: "Ho Ho Ho! Happy Holidays! " },
-    { pose: POSES.secret, anim: "is-waving", emote: "", msg: "Double-click me for a Christmas Card! " }
-  ];
-
-  let lastMomentAt = 0;
-  let lastScrollY = window.scrollY;
-  let lastNearAt = 0;
-  let wasNear = false;
-
-  function reactToMoment(customMsg, preferGift) {
-    if (isChatOpen || cardBackdrop.classList.contains("is-open")) return;
-    const now = Date.now();
-    if (now - lastMomentAt < 2600) return;
-    lastMomentAt = now;
-
-    const pick = MOMENT_REACTIONS[Math.floor(Math.random() * MOMENT_REACTIONS.length)];
-    state.pauseUntil = performance.now() + 1450;
-    triggerExpressivePose(pick.pose, pick.anim, pick.emote, 1450);
-    if (customMsg || Math.random() < 0.55) {
-      showBubble(customMsg || pick.msg, 2800);
-    }
-    if (preferGift || pick.gift) giftBurst();
-    else sparkleBurst(6);
+  /* ---------------- 11. Lexa 3D Canvas Drawing Engine ---------------- */
+  function roundRectPath(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
   }
 
-  // React to scrolling moments (fast scroll or crossing sections)
-  window.addEventListener("scroll", () => {
-    const dy = Math.abs(window.scrollY - lastScrollY);
-    lastScrollY = window.scrollY;
-    if (dy > 160 && !isHovering && !isChatOpen) {
-      const now = Date.now();
-      if (now - lastMomentAt > 5000) {
-        lastMomentAt = now;
-        // Briefly sprint with excitement when user scrolls quickly!
-        state.mode = "run";
-        state.pauseUntil = 0;
-        syncModeUI();
-        showEmotion("", 1600);
-        sparkleBurst(4);
-      }
+  function drawStar(c, cx, cy, outerR, innerR, rot) {
+    c.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? outerR : innerR;
+      const a = (i * Math.PI) / 5 - Math.PI / 2 + rot;
+      const x = cx + Math.cos(a) * r;
+      const y = cy + Math.sin(a) * r;
+      if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
     }
-  }, { passive: true });
+    c.closePath();
+    c.fill();
+  }
 
-  // React when cursor comes close to Santa
-  document.addEventListener("mousemove", (e) => {
-    if (reduceMotion || isChatOpen || isHovering) return;
-    const rect = santaBtn.getBoundingClientRect();
-    const dist = Math.hypot(e.clientX - (rect.left + rect.width / 2), e.clientY - (rect.top + rect.height / 2));
-    if (dist < 170) {
-      if (!wasNear) {
-        wasNear = true;
-        const now = Date.now();
-        if (now - lastNearAt > 4500) {
-          lastNearAt = now;
-          showEmotion("", 1500);
-          sparkleBurst(4);
+  function drawHeart(c, cx, cy, size) {
+    c.beginPath();
+    c.moveTo(cx, cy + size * 0.36);
+    c.bezierCurveTo(cx - size * 0.56, cy - size * 0.04, cx - size * 0.56, cy - size * 0.56, cx, cy - size * 0.18);
+    c.bezierCurveTo(cx + size * 0.56, cy - size * 0.56, cx + size * 0.56, cy - size * 0.04, cx, cy + size * 0.36);
+    c.closePath();
+    c.fill();
+  }
+
+  function drawSnowflake(c, cx, cy, r) {
+    c.save();
+    c.strokeStyle = "rgba(255,255,255,0.88)";
+    c.lineWidth = 1.6;
+    c.lineCap = "round";
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      c.beginPath();
+      c.moveTo(cx, cy);
+      c.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  function drawHomeAndPath(time) {
+    const { home, ctrl, visitor } = getStagePoints();
+    const isLight = document.documentElement.getAttribute("data-theme") === "light";
+
+    // Subtle glowing dotted path (starts directly from dragged/dropped spot when returning Home!)
+    if (state.phase === "walking_to_visitor" || state.phase === "walking_home") {
+      const targetPt = (state.phase === "walking_home" && state.returnStartX !== null && state.returnStartY !== null)
+        ? { x: state.returnStartX, y: state.returnStartY }
+        : visitor;
+      const pathCtrl = {
+        x: (home.x + targetPt.x) * 0.5,
+        y: Math.min(height - 8, Math.max(home.y, targetPt.y) + 18)
+      };
+      ctx.save();
+      for (let i = 1; i <= 12; i++) {
+        const pt = quadPoint(home, pathCtrl, targetPt, i / 13);
+        const pulse = 0.45 + Math.sin(time * 4 - i * 0.5) * 0.35;
+        ctx.fillStyle = isLight ? `rgba(225, 29, 72, ${pulse * 0.65})` : `rgba(56, 246, 255, ${pulse * 0.7})`;
+        ctx.beginPath();
+        ctx.ellipse(pt.x, pt.y + 4, 5.5, 2.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Compact Miniature Home Cottage + Slim Pad at bottom-left (Task 2: small size)
+    const hx = home.x;
+    const hy = home.y;
+    ctx.save();
+    ctx.fillStyle = isLight ? "rgba(255,255,255,0.85)" : "rgba(20, 26, 40, 0.78)";
+    ctx.strokeStyle = isLight ? "rgba(15,23,42,0.28)" : "rgba(56, 246, 255, 0.52)";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(hx, hy + 2, 24, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Small cottage walls
+    ctx.fillStyle = "#fef3c7";
+    roundRectPath(ctx, hx - 12, hy - 16, 24, 17, 3.5);
+    ctx.fill();
+    // Small roof
+    ctx.fillStyle = "#dc2626";
+    ctx.beginPath();
+    ctx.moveTo(hx - 16, hy - 15);
+    ctx.lineTo(hx, hy - 29);
+    ctx.lineTo(hx + 16, hy - 15);
+    ctx.closePath();
+    ctx.fill();
+    // Snow roof trim
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(hx - 15, hy - 15);
+    ctx.lineTo(hx, hy - 28);
+    ctx.lineTo(hx + 15, hy - 15);
+    ctx.stroke();
+    // Tiny door & windows
+    ctx.fillStyle = "#facc15";
+    roundRectPath(ctx, hx - 3, hy - 8, 6, 9, 1.5);
+    ctx.fill();
+    roundRectPath(ctx, hx - 9.5, hy - 12, 4, 4, 1);
+    ctx.fill();
+    roundRectPath(ctx, hx + 5.5, hy - 12, 4, 4, 1);
+    ctx.fill();
+
+    // Compact HOME pill
+    ctx.fillStyle = "#111116";
+    roundRectPath(ctx, hx - 16, hy + 4, 32, 11, 5);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = '700 7.5px "Jost", sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("HOME", hx, hy + 10);
+    ctx.restore();
+
+    homeHit.style.left = `${hx}px`;
+    homeHit.style.top = `${hy}px`;
+  }
+
+  function drawVisor(c, emo, time, gx, gy) {
+    const lx = -22 + gx;
+    const rx = 22 + gx;
+    const ey = -4 + gy;
+    const my = 15 + gy * 0.5;
+    const blinking = time % 4.2 > 4.02;
+
+    c.save();
+    c.lineCap = "round";
+    c.lineJoin = "round";
+
+    if (emo === "happy" || emo === "goodbye" || emo === "thanks") {
+      const col = emo === "thanks" ? "#fbbf24" : emo === "goodbye" ? "#34f5c5" : "#38f6ff";
+      c.strokeStyle = col;
+      c.shadowColor = col;
+      c.shadowBlur = 14;
+      c.lineWidth = 6;
+      [lx, rx].forEach((ex) => {
+        c.beginPath();
+        c.arc(ex, ey + 5, 13, Math.PI * 1.15, Math.PI * 1.85);
+        c.stroke();
+      });
+      c.fillStyle = col;
+      c.beginPath();
+      c.arc(gx * 0.5, my - 4, 11, 0.08 * Math.PI, 0.92 * Math.PI);
+      c.closePath();
+      c.fill();
+    } else if (emo === "excited") {
+      const pulse = 1 + Math.sin(time * 9) * 0.12;
+      const rot = Math.sin(time * 4) * 0.3;
+      c.fillStyle = "#ffe14d";
+      c.shadowColor = "#f59e0b";
+      c.shadowBlur = 16;
+      drawStar(c, lx, ey, 16 * pulse, 7 * pulse, rot);
+      drawStar(c, rx, ey, 16 * pulse, 7 * pulse, -rot);
+      c.fillStyle = "#38f6ff";
+      c.beginPath();
+      c.arc(gx * 0.5, my - 3, 10, 0, Math.PI);
+      c.fill();
+    } else if (emo === "love") {
+      const beat = 1 + Math.sin(time * 7.5) * 0.12;
+      c.fillStyle = "#ff5ca8";
+      c.shadowColor = "#ff2a85";
+      c.shadowBlur = 16;
+      drawHeart(c, lx, ey + 3, 28 * beat);
+      drawHeart(c, rx, ey + 3, 28 * beat);
+      c.strokeStyle = "#ff99cc";
+      c.lineWidth = 4;
+      c.beginPath();
+      c.arc(gx * 0.5, my - 4, 8, 0.15 * Math.PI, 0.85 * Math.PI);
+      c.stroke();
+    } else if (emo === "thinking") {
+      c.fillStyle = "#7dd3fc";
+      c.shadowColor = "#38bdf8";
+      c.shadowBlur = 12;
+      c.beginPath();
+      c.ellipse(lx + 3, ey - 2, 10, 8, -0.1, 0, Math.PI * 2);
+      c.ellipse(rx + 3, ey - 4, 11, 12, 0, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = "#a78bfa";
+      c.lineWidth = 4;
+      c.beginPath();
+      c.moveTo(-9, my + 2);
+      c.quadraticCurveTo(0, my - 3, 10, my + 1);
+      c.stroke();
+    } else if (emo === "sad") {
+      c.fillStyle = "#60a5fa";
+      c.shadowColor = "#3b82f6";
+      c.shadowBlur = 12;
+      [lx, rx].forEach((ex) => {
+        c.beginPath();
+        c.arc(ex, ey + 2, 11, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = "#ffffff";
+        c.beginPath();
+        c.arc(ex - 3, ey - 1, 3.5, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = "#60a5fa";
+      });
+      const tp = (time * 0.9) % 1;
+      c.fillStyle = `rgba(125, 211, 252, ${(1 - tp).toFixed(2)})`;
+      c.beginPath();
+      c.arc(lx - 4, ey + 11 + tp * 18, 3.5, 0, Math.PI * 2);
+      c.arc(rx + 4, ey + 11 + tp * 18, 3.5, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = "#60a5fa";
+      c.lineWidth = 4;
+      c.beginPath();
+      c.arc(0, my + 9, 9, Math.PI * 1.2, Math.PI * 1.8);
+      c.stroke();
+    } else if (emo === "angry") {
+      c.fillStyle = "#ff2438";
+      c.shadowColor = "#ff0022";
+      c.shadowBlur = 20;
+      c.beginPath();
+      c.moveTo(lx - 15, ey - 10); c.lineTo(lx + 14, ey + 2); c.lineTo(lx + 6, ey + 12); c.lineTo(lx - 13, ey + 5);
+      c.closePath(); c.fill();
+      c.beginPath();
+      c.moveTo(rx + 15, ey - 10); c.lineTo(rx - 14, ey + 2); c.lineTo(rx - 6, ey + 12); c.lineTo(rx + 13, ey + 5);
+      c.closePath(); c.fill();
+      c.strokeStyle = "#ff3b4e";
+      c.lineWidth = 4;
+      c.beginPath();
+      c.moveTo(-12, my + 4); c.lineTo(-4, my - 1); c.lineTo(4, my + 4); c.lineTo(12, my - 1);
+      c.stroke();
+    } else if (emo === "surprise") {
+      c.strokeStyle = "#38f6ff";
+      c.shadowColor = "#00e5ff";
+      c.shadowBlur = 14;
+      c.lineWidth = 4.5;
+      c.beginPath(); c.arc(lx, ey, 12, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.arc(rx, ey, 12, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.ellipse(0, my + 2, 6, 8, 0, 0, Math.PI * 2); c.stroke();
+    } else if (emo === "cool") {
+      c.fillStyle = "#090d16";
+      c.strokeStyle = "#38bdf8";
+      c.lineWidth = 2.5;
+      roundRectPath(c, lx - 17, ey - 11, 34, 22, 6); c.fill(); c.stroke();
+      roundRectPath(c, rx - 17, ey - 11, 34, 22, 6); c.fill(); c.stroke();
+      c.beginPath(); c.moveTo(lx + 17, ey - 4); c.lineTo(rx - 17, ey - 4); c.stroke();
+      c.strokeStyle = "#38f6ff"; c.lineWidth = 4;
+      c.beginPath(); c.arc(2, my - 3, 9, 0.1 * Math.PI, 0.75 * Math.PI); c.stroke();
+    } else if (emo === "shy") {
+      c.strokeStyle = "#38f6ff";
+      c.shadowColor = "#00e5ff";
+      c.shadowBlur = 12;
+      c.lineWidth = 5;
+      [lx, rx].forEach((ex) => {
+        c.beginPath(); c.arc(ex, ey + 5, 11, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
+      });
+      c.fillStyle = "rgba(255, 92, 168, 0.75)";
+      c.beginPath();
+      c.ellipse(lx - 12, ey + 13, 8, 4.5, 0, 0, Math.PI * 2);
+      c.ellipse(rx + 12, ey + 13, 8, 4.5, 0, 0, Math.PI * 2);
+      c.fill();
+    } else if (emo === "frozen") {
+      // Shivering icy diamond eyes + chattering frozen zigzag teeth
+      const shiv = Math.sin(time * 50) * 1.6;
+      c.fillStyle = "#b8f4ff";
+      c.shadowColor = "#38bdf8";
+      c.shadowBlur = 18;
+      [lx + shiv, rx + shiv].forEach((ex) => {
+        c.beginPath();
+        c.moveTo(ex, ey - 13);
+        c.lineTo(ex + 11, ey);
+        c.lineTo(ex, ey + 13);
+        c.lineTo(ex - 11, ey);
+        c.closePath();
+        c.fill();
+        c.fillStyle = "#ffffff";
+        c.beginPath();
+        c.arc(ex - 2, ey - 3, 3, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = "#b8f4ff";
+      });
+      c.strokeStyle = "#e0f7ff";
+      c.lineWidth = 3.5;
+      c.beginPath();
+      c.moveTo(-14 + shiv, my + 2);
+      c.lineTo(-9 + shiv, my - 3);
+      c.lineTo(-4 + shiv, my + 3);
+      c.lineTo(1 + shiv, my - 3);
+      c.lineTo(6 + shiv, my + 3);
+      c.lineTo(11 + shiv, my - 3);
+      c.lineTo(15 + shiv, my + 2);
+      c.stroke();
+    } else if (emo === "sleepy") {
+      c.strokeStyle = "#93c5fd";
+      c.shadowColor = "#60a5fa";
+      c.shadowBlur = 10;
+      c.lineWidth = 5;
+      [lx, rx].forEach((ex) => {
+        c.beginPath(); c.arc(ex, ey, 11, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+      });
+      c.beginPath(); c.arc(0, my + 2, 5, 0, Math.PI * 2); c.stroke();
+    } else {
+      c.fillStyle = "#38f6ff";
+      c.shadowColor = "#00e5ff";
+      c.shadowBlur = 14;
+      const eh = blinking ? 2.5 : 13;
+      [lx, rx].forEach((ex) => {
+        c.beginPath(); c.ellipse(ex, ey, 10.5, eh, 0, 0, Math.PI * 2); c.fill();
+        if (!blinking) {
+          c.shadowBlur = 0; c.fillStyle = "#ffffff";
+          c.beginPath(); c.arc(ex - 3, ey - 4, 3.5, 0, Math.PI * 2); c.fill();
+          c.fillStyle = "#38f6ff"; c.shadowBlur = 14;
+        }
+      });
+      c.strokeStyle = "#38f6ff"; c.lineWidth = 4.5;
+      c.beginPath(); c.arc(gx * 0.4, my - 5, 9, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+    }
+    c.restore();
+  }
+
+  function drawLexa(x, y, scale, time, isWalking, isSitting = false) {
+    const emo = state.emotion;
+    const accent = EMOTION_COLORS[emo] || "#00d8ff";
+    const gazeX = Math.max(-1, Math.min(1, (state.mouseX - x) / 260));
+    const gazeY = Math.max(-1, Math.min(1, (state.mouseY - (y - 95 * scale)) / 220));
+
+    let bounceY = isSitting ? Math.sin(time * 2.4) * 1.5 : Math.sin(time * 2.6) * 3;
+    let bodyTilt = 0;
+    let headTilt = gazeX * 0.06;
+    let headDrop = 0;
+    let shakeX = 0;
+    let leftLegA = isSitting ? 0.55 + Math.sin(time * 3.2) * 0.14 : 0;
+    let rightLegA = isSitting ? -0.55 - Math.sin(time * 3.2) * 0.14 : 0;
+    let leftLegLift = isSitting ? 16 : 0;
+    let rightLegLift = isSitting ? 16 : 0;
+    let leftArmA = 0.25, rightArmA = -0.25;
+
+    if (isWalking && !isSitting) {
+      const stride = Math.sin(time * 10.5);
+      bounceY = -Math.abs(Math.cos(time * 10.5)) * 11;
+      bodyTilt = stride * 0.06;
+      leftLegA = stride * 0.48;
+      rightLegA = -stride * 0.48;
+      leftLegLift = Math.max(0, stride) * 13;
+      rightLegLift = Math.max(0, -stride) * 13;
+      leftArmA = 0.25 - stride * 0.55;
+      rightArmA = -0.25 - stride * 0.55;
+    } else if (emo === "happy") {
+      const beat = Math.sin(time * 7.5);
+      bounceY = -Math.abs(beat) * 16;
+      bodyTilt = beat * 0.1;
+      headTilt = -beat * 0.09;
+      leftArmA = 2.05 + beat * 0.32;
+      rightArmA = -2.05 + beat * 0.32;
+    } else if (emo === "excited") {
+      bounceY = -Math.abs(Math.sin(time * 9.5)) * 22;
+      leftArmA = 2.55; rightArmA = -2.55;
+    } else if (emo === "love") {
+      bounceY = -7 + Math.sin(time * 3.5) * 5;
+      bodyTilt = Math.sin(time * 2.5) * 0.06;
+      leftArmA = -0.55; rightArmA = 0.55;
+    } else if (emo === "thinking") {
+      headTilt = -0.14; rightArmA = -2.15; leftArmA = 0.35;
+    } else if (emo === "sad") {
+      bounceY = 4; headDrop = 8; leftArmA = -0.28; rightArmA = 0.28;
+    } else if (emo === "angry") {
+      shakeX = Math.sin(time * 42) * 4.5;
+      const stomp = Math.sin(time * 14);
+      bounceY = -Math.abs(stomp) * 7;
+      leftLegLift = Math.max(0, stomp) * 9;
+      rightLegLift = Math.max(0, -stomp) * 9;
+      leftArmA = -0.55; rightArmA = 0.55;
+    } else if (emo === "goodbye") {
+      rightArmA = -2.55 + Math.sin(time * 10) * 0.42; headTilt = -0.08;
+    } else if (emo === "thanks") {
+      const clap = Math.abs(Math.sin(time * 11));
+      bounceY = -clap * 8; leftArmA = -0.75 + clap * 0.45; rightArmA = 0.75 - clap * 0.45;
+    } else if (emo === "surprise") {
+      bounceY = -5 + Math.sin(time * 5) * 5; leftArmA = -0.65; rightArmA = 0.65;
+    } else if (emo === "cool") {
+      bodyTilt = -0.05; rightArmA = -1.75;
+    } else if (emo === "shy") {
+      headTilt = 0.1; leftArmA = -1.25; rightArmA = 1.25;
+    } else if (emo === "frozen") {
+      shakeX = Math.sin(time * 55) * 2.4;
+      bounceY = 2;
+      leftArmA = -0.68;
+      rightArmA = 0.68;
+    } else if (emo === "sleepy") {
+      bounceY = 5 + Math.sin(time * 1.5) * 2.5; headDrop = 10; headTilt = 0.16;
+    }
+
+    const sq = Math.sin(state.squish * Math.PI) * 0.13;
+    const sx = scale * (1 + sq);
+    const sy = scale * (1 - sq);
+
+    // Ground shadow
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,0.34)";
+    ctx.beginPath();
+    ctx.ellipse(x + shakeX, y + 6, 48 * scale, 13 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(x + shakeX, y + bounceY);
+    ctx.scale(sx, sy);
+    ctx.rotate(bodyTilt);
+
+    const shellGrad = (gx, gy, r) => {
+      const g = ctx.createRadialGradient(gx - r * 0.35, gy - r * 0.35, r * 0.08, gx, gy, r);
+      g.addColorStop(0, "#ffffff");
+      g.addColorStop(0.65, "#eef4ff");
+      g.addColorStop(1, "#b8c7e0");
+      return g;
+    };
+
+    // Legs & Boots
+    const drawLeg = (side, angle, lift) => {
+      ctx.save();
+      ctx.translate(side * 24, -46 - lift);
+      ctx.rotate(angle);
+      ctx.fillStyle = "#141e33"; ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = shellGrad(0, 16, 22); roundRectPath(ctx, -12, 2, 24, 30, 10); ctx.fill();
+      ctx.fillStyle = shellGrad(side * 2, 34, 24); ctx.beginPath(); ctx.ellipse(side * 3, 36, 20, 13, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#0f172a"; ctx.beginPath(); ctx.ellipse(side * 3, 44, 19, 6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = accent; ctx.shadowColor = accent; ctx.shadowBlur = 9; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(side * 3, 40, 14, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.restore();
+    };
+    drawLeg(-1, leftLegA, leftLegLift);
+    drawLeg(1, rightLegA, rightLegLift);
+
+    // Torso
+    ctx.fillStyle = shellGrad(0, -76, 52);
+    ctx.beginPath(); ctx.ellipse(0, -76, 40, 38, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(0, -64, 36, 0.18 * Math.PI, 0.82 * Math.PI); ctx.stroke();
+
+    // Arms
+    const drawArm = (side, angle) => {
+      ctx.save();
+      ctx.translate(side * 42, -92);
+      ctx.rotate(angle);
+      ctx.fillStyle = "#111b2e"; ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = shellGrad(0, 14, 18); roundRectPath(ctx, -10, 4, 20, 26, 10); ctx.fill();
+      ctx.fillStyle = "#142038"; ctx.beginPath(); ctx.arc(0, 34, 12, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(96, 165, 250, 0.45)"; ctx.beginPath(); ctx.arc(-3, 31, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    };
+    drawArm(-1, leftArmA);
+    drawArm(1, rightArmA);
+
+    // Red Snowflake Scarf
+    ctx.save();
+    const sway = isWalking ? Math.sin(time * 10.5) * 6 : Math.sin(time * 2.8) * 2.5;
+    ctx.fillStyle = "#dc2626"; roundRectPath(ctx, -8 + sway * 0.5, -92, 16, 44, 5); ctx.fill();
+    ctx.fillStyle = "#b91c1c"; roundRectPath(ctx, 6 + sway, -92, 15, 38, 5); ctx.fill();
+    drawSnowflake(ctx, sway * 0.5, -70, 5.5);
+    drawSnowflake(ctx, 13 + sway, -74, 4.5);
+    const scarfG = ctx.createLinearGradient(-44, -108, 44, -84);
+    scarfG.addColorStop(0, "#ef4444"); scarfG.addColorStop(0.5, "#dc2626"); scarfG.addColorStop(1, "#991b1b");
+    ctx.fillStyle = scarfG; roundRectPath(ctx, -43, -108, 86, 22, 11); ctx.fill();
+    drawSnowflake(ctx, -24, -97, 5); drawSnowflake(ctx, 4, -97, 5.5); drawSnowflake(ctx, 28, -97, 4.8);
+    ctx.restore();
+
+    // Head + Headphones + Visor + Santa Hat
+    ctx.save();
+    ctx.translate(0, -148 + headDrop);
+    ctx.rotate(headTilt);
+
+    [-1, 1].forEach((side) => {
+      ctx.save();
+      ctx.translate(side * 66, 4);
+      ctx.fillStyle = "#172554"; roundRectPath(ctx, -11, -24, 22, 48, 10); ctx.fill();
+      ctx.strokeStyle = accent; ctx.shadowColor = accent; ctx.shadowBlur = 14; ctx.lineWidth = 4.5;
+      ctx.beginPath(); ctx.moveTo(side * 4, -16); ctx.lineTo(side * 4, 16); ctx.stroke();
+      ctx.restore();
+    });
+
+    ctx.fillStyle = shellGrad(0, 0, 74); roundRectPath(ctx, -64, -48, 128, 98, 44); ctx.fill();
+
+    const vGrad = ctx.createRadialGradient(0, -6, 6, 0, 2, 62);
+    vGrad.addColorStop(0, emo === "angry" ? "#2c0910" : "#0f1f3d");
+    vGrad.addColorStop(1, "#040812");
+    ctx.fillStyle = vGrad; ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 4;
+    roundRectPath(ctx, -52, -34, 104, 68, 28); ctx.fill(); ctx.stroke();
+
+    const sheen = ctx.createLinearGradient(0, -32, 0, -4);
+    sheen.addColorStop(0, "rgba(255,255,255,0.22)"); sheen.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = sheen; roundRectPath(ctx, -44, -30, 88, 22, 14); ctx.fill();
+
+    drawVisor(ctx, emo, time, gazeX * 6, gazeY * 4);
+
+    // Santa Hat
+    ctx.save();
+    const pom = isWalking ? Math.sin(time * 10.5) * 6 : Math.sin(time * 3.5) * 2.5;
+    const hatG = ctx.createLinearGradient(-45, -95, 60, -30);
+    hatG.addColorStop(0, "#ff3b4e"); hatG.addColorStop(0.55, "#dc2626"); hatG.addColorStop(1, "#991b1b");
+    ctx.fillStyle = hatG;
+    ctx.beginPath();
+    ctx.moveTo(-54, -38);
+    ctx.bezierCurveTo(-45, -104, 24, -112, 62, -62 + pom * 0.5);
+    ctx.bezierCurveTo(72, -48 + pom, 66, -34 + pom, 54, -36);
+    ctx.quadraticCurveTo(0, -52, -54, -38);
+    ctx.closePath(); ctx.fill();
+
+    ctx.fillStyle = "#ffffff";
+    for (let b = -50; b <= 50; b += 14) {
+      const archY = -37 - Math.cos((b / 56) * (Math.PI / 2)) * 11;
+      ctx.beginPath(); ctx.arc(b, archY, 12.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(68, -42 + pom, 16, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    if (emo === "thinking") {
+      ctx.save(); ctx.fillStyle = "#facc15"; ctx.font = 'bold 34px "Jost", sans-serif';
+      ctx.fillText("?", 66, -68 + Math.sin(time * 4) * 5); ctx.restore();
+    } else if (emo === "angry") {
+      // Rising steam puffs + cartoon red anger vein mark above Santa hat
+      ctx.save();
+      const puff = (time * 2.2) % 1;
+      ctx.fillStyle = `rgba(255, 235, 235, ${(1 - puff) * 0.85})`;
+      ctx.beginPath();
+      ctx.arc(-58, -68 - puff * 26, 7 + puff * 6, 0, Math.PI * 2);
+      ctx.arc(58, -74 - puff * 24, 6 + puff * 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#ff2438";
+      ctx.shadowColor = "#ff0022";
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = "round";
+      const ax = 48, ay = -66 + Math.sin(time * 18) * 2.5;
+      ctx.beginPath();
+      ctx.moveTo(ax - 7, ay - 3); ctx.lineTo(ax - 2, ay - 2); ctx.lineTo(ax - 3, ay - 7);
+      ctx.moveTo(ax + 7, ay - 3); ctx.lineTo(ax + 2, ay - 2); ctx.lineTo(ax + 3, ay - 7);
+      ctx.moveTo(ax - 7, ay + 4); ctx.lineTo(ax - 2, ay + 3); ctx.lineTo(ax - 3, ay + 8);
+      ctx.moveTo(ax + 7, ay + 4); ctx.lineTo(ax + 2, ay + 3); ctx.lineTo(ax + 3, ay + 8);
+      ctx.stroke();
+      ctx.restore();
+    } else if (emo === "sleepy") {
+      ctx.save(); ctx.fillStyle = "#93c5fd"; ctx.font = 'bold 20px "Jost", sans-serif';
+      const zOff = (time * 18) % 24; ctx.globalAlpha = 1 - zOff / 24;
+      ctx.fillText("Zzz", 54, -64 - zOff); ctx.restore();
+    }
+    ctx.restore(); // end head
+
+    // 3D Heart (Love) & 3D Gift Box (Surprise)
+    if (!isWalking && emo === "love") {
+      ctx.save();
+      const beat = 1 + Math.sin(time * 7) * 0.08;
+      ctx.translate(0, -68); ctx.scale(beat, beat);
+      ctx.fillStyle = "#e11d48"; ctx.shadowColor = "#f43f5e"; ctx.shadowBlur = 18;
+      drawHeart(ctx, 0, 4, 58);
+      ctx.restore();
+    }
+    if (!isWalking && (state.giftActive || emo === "surprise")) {
+      ctx.save();
+      const gBob = Math.sin(time * 5.5) * 4;
+      const lidPop = Math.abs(Math.sin(time * 5.5)) * 9;
+      ctx.translate(0, -66 + gBob);
+      ctx.fillStyle = "#e11d48"; roundRectPath(ctx, -26, -15, 52, 40, 7); ctx.fill();
+      ctx.fillStyle = "#facc15"; ctx.fillRect(-5, -15, 10, 40); ctx.fillRect(-26, 2, 52, 9);
+      ctx.save(); ctx.translate(0, -20 - lidPop);
+      ctx.fillStyle = "#be123c"; roundRectPath(ctx, -30, -7, 60, 14, 5); ctx.fill();
+      ctx.fillStyle = "#facc15"; ctx.fillRect(-5, -7, 10, 14);
+      ctx.restore();
+      ctx.restore();
+    }
+
+    // Translucent Crystal Ice Block & Icicles encasing Santa AI during Cold Attack (frozen)!
+    if (emo === "frozen") {
+      ctx.save();
+      const iceGrad = ctx.createLinearGradient(-82, -230, 82, 24);
+      iceGrad.addColorStop(0, "rgba(224, 249, 255, 0.56)");
+      iceGrad.addColorStop(0.45, "rgba(125, 224, 255, 0.34)");
+      iceGrad.addColorStop(1, "rgba(56, 189, 248, 0.46)");
+      ctx.fillStyle = iceGrad;
+      ctx.strokeStyle = "rgba(235, 252, 255, 0.92)";
+      ctx.lineWidth = 3.2;
+      ctx.shadowColor = "#38bdf8";
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.moveTo(-58, -225);
+      ctx.lineTo(12, -242);
+      ctx.lineTo(74, -208);
+      ctx.lineTo(84, -70);
+      ctx.lineTo(64, 16);
+      ctx.lineTo(-64, 16);
+      ctx.lineTo(-82, -74);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.52)";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-58, -225); ctx.lineTo(-10, -145); ctx.lineTo(74, -208);
+      ctx.moveTo(-10, -145); ctx.lineTo(18, 16);
+      ctx.moveTo(-82, -74); ctx.lineTo(84, -70);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(230, 252, 255, 0.85)";
+      [[-46, -214, 18], [-12, -228, 24], [32, -220, 20], [58, -196, 16]].forEach(([ix, iy, ih]) => {
+        ctx.beginPath();
+        ctx.moveTo(ix - 5, iy);
+        ctx.lineTo(ix + 5, iy);
+        ctx.lineTo(ix, iy + ih);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      drawSnowflake(ctx, -62, -165 + Math.sin(time * 3) * 6, 8);
+      drawSnowflake(ctx, 64, -140 + Math.cos(time * 3.5) * 6, 7);
+      drawSnowflake(ctx, -50, -32 + Math.sin(time * 4) * 5, 6);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function drawSeatedSantaClaus(cx, cy, time, mode) {
+    const poseKey = mode === "fight" ? "angry" : (mode === "gift" ? "gift" : (state.emotion === "happy" || state.emotion === "thanks" ? "party" : "hi"));
+    const img = CLAUS_IMGS[poseKey] || CLAUS_IMGS.hi;
+    if (!img || !img.complete || !img.naturalWidth) return;
+
+    const isSmall = width <= 640;
+    const h = isSmall ? 76 : 92;
+    const w = Math.round((img.naturalWidth / img.naturalHeight) * h);
+    let dx = 0;
+    let dy = Math.sin(time * 2.8) * 2;
+    let rot = 0;
+
+    if (mode === "fight") {
+      dx = Math.sin(time * 28) * 5 + Math.abs(Math.sin(time * 7)) * 12;
+      dy = -Math.abs(Math.sin(time * 12)) * 8;
+      rot = 0.08 + Math.sin(time * 22) * 0.06;
+    } else if (mode === "gift") {
+      dy = -Math.abs(Math.sin(time * 6)) * 10;
+      rot = Math.sin(time * 4.5) * 0.06;
+    }
+
+    ctx.save();
+    ctx.translate(cx + dx, cy + dy);
+    ctx.rotate(rot);
+    // Soft seat shadow on chat top border
+    ctx.fillStyle = "rgba(0, 0, 0, 0.32)";
+    ctx.beginPath();
+    ctx.ellipse(0, 4, w * 0.36, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.drawImage(img, -w / 2, -h + 8, w, h);
+    ctx.restore();
+
+    // Cartoon clash sparks between Santa Claus (left) & Santa AI (right) during Fight mode!
+    if (mode === "fight") {
+      const midX = cx + (isSmall ? 52 : 66);
+      const midY = cy - h * 0.52;
+      ctx.save();
+      ctx.translate(midX, midY);
+      ctx.rotate(time * 6);
+      ctx.fillStyle = "#facc15";
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = 14;
+      drawStar(ctx, 0, 0, 14 + Math.sin(time * 20) * 4, 6, 0);
+      ctx.restore();
+    }
+  }
+
+  function drawHeaderAvatar(time) {
+    avatarCtx.clearRect(0, 0, 84, 84);
+    avatarCtx.save();
+    avatarCtx.translate(42, 46);
+    avatarCtx.scale(0.56, 0.56);
+    const vGrad = avatarCtx.createRadialGradient(0, -6, 6, 0, 2, 62);
+    vGrad.addColorStop(0, state.emotion === "angry" ? "#2c0910" : "#0f1f3d");
+    vGrad.addColorStop(1, "#040812");
+    avatarCtx.fillStyle = vGrad;
+    roundRectPath(avatarCtx, -52, -34, 104, 68, 28);
+    avatarCtx.fill();
+    drawVisor(avatarCtx, state.emotion, time, 0, 0);
+    avatarCtx.restore();
+  }
+
+  /* ---------------- 12. Main Animation Loop ---------------- */
+  let lastTs = performance.now();
+  function tick(now) {
+    const dt = Math.min((now - lastTs) / 1000, 0.05);
+    lastTs = now;
+    const time = now / 1000;
+
+    if (isBotEnabledByAdmin() && botRevealed && !document.hidden) {
+      ctx.clearRect(0, 0, width, height);
+
+      // Hide Home Cottage when bot is active at visitor or perched on chat box border
+      const showHomeCottage = !isChatOpen && state.phase !== "at_visitor";
+      if (showHomeCottage) {
+        homeHit.style.display = "";
+        drawHomeAndPath(time);
+      } else {
+        homeHit.style.display = "none";
+      }
+
+      let isWalking = false;
+      if (state.phase === "walking_to_visitor") {
+        isWalking = true;
+        state.walkT = Math.min(1, state.walkT + dt * (reduceMotion ? 5 : 0.45));
+        if (state.walkT >= 1) {
+          state.phase = "at_visitor";
+          try { sessionStorage.setItem(SESSION_PHASE_KEY, "out"); } catch (_) {}
+          syncWalkUI();
+          if (state.pendingMessage) {
+            const q = state.pendingMessage;
+            state.pendingMessage = null;
+            processReply(q);
+          } else {
+            setEmotion("happy", LANG_PACK[botLang].greet, 4000);
+            scheduleAutoWalkHome();
+          }
+        }
+      } else if (state.phase === "walking_home") {
+        isWalking = true;
+        state.walkT = Math.max(0, state.walkT - dt * (reduceMotion ? 5 : 0.45));
+        if (state.walkT <= 0) {
+          state.phase = "at_home";
+          state.emotion = "sleepy";
+          state.giftActive = false;
+          state.customX = null;
+          state.customY = null;
+          state.returnStartX = null;
+          state.returnStartY = null;
+          try { sessionStorage.setItem(SESSION_PHASE_KEY, "home"); } catch (_) {}
+          showBubble("Zzz... Sleeping at Home! Tap me anytime to wake me up.", false, 3400);
+          syncWalkUI();
         }
       }
-    } else {
-      wasNear = false;
+
+      if (state.squish > 0.01) state.squish = Math.max(0, state.squish - dt * 4.2);
+
+      const { home, ctrl, visitor } = getStagePoints();
+      let pos;
+      let scale;
+      let sittingOnChat = false;
+
+      if (isChatOpen) {
+        // Task 2: BOTH Santa Claus (left) AND Santa AI Robot (right) sit right on the top border of the open chat box!
+        const rect = aiPanel.getBoundingClientRect();
+        const fightShift = state.duoMode === "fight" ? -Math.abs(Math.sin(time * 7)) * 12 : 0;
+        const clausX = Math.max(46, Math.min(width - 110, rect.left + rect.width * 0.30));
+        const clausY = Math.max(82, rect.top + 4);
+        drawSeatedSantaClaus(clausX, clausY, time, state.duoMode);
+
+        pos = {
+          x: Math.max(104, Math.min(width - 46, rect.left + rect.width * 0.70 + fightShift)),
+          y: Math.max(82, rect.top + 8)
+        };
+        scale = width <= 640 ? 0.35 : 0.40;
+        sittingOnChat = true;
+      } else if (state.phase === "walking_home" && state.returnStartX !== null && state.returnStartY !== null) {
+        const dropPt = { x: state.returnStartX, y: state.returnStartY };
+        const retCtrl = { x: (home.x + dropPt.x) * 0.5, y: Math.min(height - 8, Math.max(home.y, dropPt.y) + 18) };
+        pos = quadPoint(home, retCtrl, dropPt, state.walkT);
+        const baseScale = width <= 640 ? 0.48 : 0.62;
+        scale = baseScale * (0.78 + state.walkT * 0.28);
+      } else {
+        pos = quadPoint(home, ctrl, visitor, state.walkT);
+        if (state.phase === "at_visitor" && state.customX !== null && state.customY !== null) {
+          pos = {
+            x: Math.max(48, Math.min(width - 48, state.customX)),
+            y: Math.max(120, Math.min(height - 18, state.customY))
+          };
+        }
+        const baseScale = width <= 640 ? 0.48 : 0.62;
+        scale = baseScale * (0.78 + state.walkT * 0.28);
+      }
+
+      state.botScreenX = pos.x;
+      state.botScreenY = pos.y;
+      state.botScale = scale;
+
+      drawLexa(pos.x, pos.y, scale, time, !sittingOnChat && (isWalking || (state.dragMoved && state.isDragging)), sittingOnChat);
+      if (isChatOpen) drawHeaderAvatar(time);
+
+      // Update invisible interactive hit target over the robot (disabled while perched on chat so chat clicks work smoothly)
+      botHit.style.pointerEvents = sittingOnChat ? "none" : "auto";
+      const hitSize = Math.round(168 * scale);
+      botHit.style.width = `${hitSize}px`;
+      botHit.style.height = `${Math.round(215 * scale)}px`;
+      botHit.style.left = `${pos.x}px`;
+      botHit.style.top = `${pos.y}px`;
+
+      // Update speech bubble above the robot's Santa hat
+      const bx = Math.max(135, Math.min(width - 135, pos.x));
+      const by = Math.max(76, pos.y - 230 * scale);
+      bubble.style.left = `${bx}px`;
+      bubble.style.top = `${by}px`;
+
+      // Burst particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life += dt;
+        if (p.life >= p.maxLife) { particles.splice(i, 1); continue; }
+        p.vy += 240 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.rot += p.vrot * dt;
+        ctx.save();
+        ctx.globalAlpha = 1 - p.life / p.maxLife;
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.color;
+        if (p.shape === "crystal") drawSnowflake(ctx, 0, 0, p.size * 1.4);
+        else if (p.shape === "heart") drawHeart(ctx, 0, 0, p.size * 2.1);
+        else if (p.shape === "star") drawStar(ctx, 0, 0, p.size * 1.2, p.size * 0.55, 0);
+        else ctx.fillRect(-p.size * 0.6, -p.size * 0.4, p.size * 1.2, p.size * 0.8);
+        ctx.restore();
+      }
     }
-  }, { passive: true });
 
-  // React to ANY website card, product, button, chip, or Contact/WhatsApp click
-  document.addEventListener("click", (e) => {
-    if (e.target.closest("#christmas-santa-widget, #santa-ai-panel, #santa-greeting-backdrop")) return;
+    window.requestAnimationFrame(tick);
+  }
 
-    const contactEl = e.target.closest('a[href*="contact.html"], .btn--whatsapp, .product-card__link');
-    if (contactEl) {
-      reactToMoment("Ho Ho Ho! Ready to help with your candle order! ", true);
-      return;
-    }
-
-    const interactiveEl = e.target.closest(".product-card, .cat-card, .trust-card, .feature, .value, .btn, .chip, [data-cycle-theme]");
-    if (interactiveEl) {
-      reactToMoment();
-    }
-  });
-
-  // Expose opener so Footer & Contact "Ask AI Support" buttons open Santa AI Bot directly
+  // Expose opener for Footer & Contact "Ask AI Support" buttons
   window.BFW_OPEN_SANTA_AI = () => {
     if (isBotEnabledByAdmin()) openChat();
   };
 
-  // Live sync whenever Admin toggles Santa AI Chatbot ON/OFF
   applyAdminBotVisibility();
-  window.addEventListener("storage", (e) => {
-    if (e.key === SANTA_BOT_KEY) {
-      applyAdminBotVisibility();
-      syncBotScrollVisibility();
-    }
-  });
-  window.addEventListener("bfw:santa-toggle", () => {
-    applyAdminBotVisibility();
-    syncBotScrollVisibility();
-  });
+  syncWalkUI();
+  syncBotScrollVisibility();
+  if (alreadyOutInSession && botRevealed) {
+    scheduleAutoWalkHome();
+  }
+  drawHeaderAvatar(0);
 
-  // Start always-animated walk & run motion immediately!
-  startMotionLoop();
+  // Task 1: If customer arrived on Contact page after clicking any Contact button, say Thank You!
+  try {
+    if (sessionStorage.getItem("bfw_contact_thanks") === "1") {
+      sessionStorage.removeItem("bfw_contact_thanks");
+      setTimeout(() => {
+        if (isBotEnabledByAdmin() && !isChatOpen) {
+          setEmotion("thanks", "Thank you for contacting Blooms & Flame Wax!", 4200);
+        }
+      }, 1100);
+    }
+  } catch (_) {}
+
+  window.requestAnimationFrame(tick);
 })();

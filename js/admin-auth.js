@@ -397,27 +397,45 @@
           });
         }
 
-        // Success: reset failure counter, record lastLoginAt, issue signed session + CSRF token
+        // Success: reset failure counter, record lastLoginAt, backfill AES-GCM recovery cipher if missing, issue signed session + CSRF
         acc.failedLoginAttempts = 0;
         acc.lockoutUntil = null;
         acc.lastLoginAt = new Date(nowFn()).toISOString();
-        writeAccount(acc);
-        appendAudit("LOGIN_SUCCESS", "adminId=" + acc.adminId);
+        var ensureRecovery = (!acc.recoveryCipher || !acc.recoveryKey)
+          ? (function () {
+              var rk = toB64Url(randomBytes(32));
+              return encryptRecovery(enteredPwd, rk).then(function (rc) {
+                acc.recoveryKey = rk;
+                acc.recoveryCipher = rc;
+              });
+            })()
+          : Promise.resolve();
 
-        var iat = Math.floor(nowFn() / 1000);
-        return signSession({
-          iss: "bfw-admin-auth",
-          aud: "bfw-admin",
-          sub: acc.adminId,
-          name: acc.adminName,
-          role: "admin",
-          ver: acc.tokenVersion,
-          iat: iat,
-          exp: iat + SESSION_TTL_SEC
-        }, getSessionSecret()).then(function (token) {
-          sessionStore.setItem("bfw_admin_jws", token);
-          var csrf = getCsrfToken();
-          return { ok: true, token: token, csrfToken: csrf, adminName: acc.adminName, registeredEmail: acc.registeredEmail };
+        return ensureRecovery.then(function () {
+          writeAccount(acc);
+          appendAudit("LOGIN_SUCCESS", "adminId=" + acc.adminId);
+
+          var iat = Math.floor(nowFn() / 1000);
+          return signSession({
+            iss: "bfw-admin-auth",
+            aud: "bfw-admin",
+            sub: acc.adminId,
+            name: acc.adminName,
+            role: "admin",
+            ver: acc.tokenVersion,
+            iat: iat,
+            exp: iat + SESSION_TTL_SEC
+          }, getSessionSecret()).then(function (token) {
+            sessionStore.setItem("bfw_admin_jws", token);
+            var csrf = getCsrfToken();
+            var pqcLib = root.BFW_PQC;
+            if (pqcLib && typeof pqcLib.issueEncryptedRefreshToken === "function") {
+              pqcLib.issueEncryptedRefreshToken({ sub: acc.adminId, role: "admin", ver: acc.tokenVersion, scope: "admin" }, 7 * 24 * 60 * 60)
+                .then(function (bundle) { try { sessionStore.setItem("bfw_admin_pqc_refresh_v1", JSON.stringify(bundle)); } catch (_) {} })
+                .catch(function () {});
+            }
+            return { ok: true, token: token, csrfToken: csrf, adminName: acc.adminName, registeredEmail: acc.registeredEmail };
+          });
         });
       });
     }
@@ -425,13 +443,32 @@
     function getCurrentSession() {
       var acc = readAccount();
       var token = sessionStore.getItem("bfw_admin_jws");
-      if (!acc || !token) return Promise.resolve(null);
-      return verifySession(token, getSessionSecret(), acc.tokenVersion);
+      if (!acc) return Promise.resolve(null);
+      return verifySession(token, getSessionSecret(), acc.tokenVersion).then(function (claims) {
+        if (claims) return claims;
+        // Attempt silent rotation using PQC-encrypted Refresh Token if access token expired
+        var pqcLib = root.BFW_PQC;
+        if (!pqcLib || typeof pqcLib.verifyAndRotateRefreshToken !== "function") return null;
+        var rawBundle = null;
+        try { rawBundle = JSON.parse(sessionStore.getItem("bfw_admin_pqc_refresh_v1") || "null"); } catch (_) {}
+        if (!rawBundle) return null;
+        return pqcLib.verifyAndRotateRefreshToken(rawBundle, 7 * 24 * 60 * 60).then(function (res) {
+          if (!res || !res.claims || res.claims.ver !== acc.tokenVersion || res.claims.role !== "admin") return null;
+          try { sessionStore.setItem("bfw_admin_pqc_refresh_v1", JSON.stringify(res.rotatedBundle)); } catch (_) {}
+          var iat = Math.floor(nowFn() / 1000);
+          var freshClaims = { iss: "bfw-admin-auth", aud: "bfw-admin", sub: acc.adminId, name: acc.adminName, role: "admin", ver: acc.tokenVersion, iat: iat, exp: iat + SESSION_TTL_SEC };
+          return signSession(freshClaims, getSessionSecret()).then(function (newTok) {
+            sessionStore.setItem("bfw_admin_jws", newTok);
+            return freshClaims;
+          });
+        });
+      });
     }
 
     function logout() {
       sessionStore.removeItem("bfw_admin_jws");
       sessionStore.removeItem("bfw_admin_csrf");
+      sessionStore.removeItem("bfw_admin_pqc_refresh_v1");
       appendAudit("LOGOUT", "");
     }
 
@@ -478,6 +515,7 @@
           acc.resetTokenExpiresAt = null;
           writeAccount(acc);
           sessionStore.removeItem("bfw_admin_jws");
+          sessionStore.removeItem("bfw_admin_pqc_refresh_v1");
           appendAudit("CREDENTIALS_CHANGED", "adminId=" + acc.adminId);
           return { ok: true, registeredEmail: acc.registeredEmail, adminName: acc.adminName, requireRelogin: true };
         });

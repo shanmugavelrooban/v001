@@ -124,6 +124,7 @@ function doGet(e) {
     ensureSetup_();
     var action = (e && e.parameter && e.parameter.action) || 'health';
     if (action === 'products') return json_({ ok: true, products: getPublicProducts_() });
+    if (action === 'notifications') return json_(listSubmissions_());
     return json_({ ok: true, service: CONFIG.BRAND_NAME, version: CONFIG.VERSION });
   } catch (err) {
     return fail_(err);
@@ -143,6 +144,7 @@ function doPost(e) {
     var data = parseBody_(e);
     switch (data.action) {
       case 'contact':                return json_(handleContact_(data));
+      case 'recordContactClick':     return json_(handleRecordContactClick_(data));
       case 'setupStatus':            return json_(handleSetupStatus_());
       case 'setupAdmin':             return json_(handleSetupAdmin_(data));
       case 'forgotPassword':         return json_(handleForgotPassword_(data));
@@ -225,6 +227,34 @@ function handleContact_(data) {
   return { ok: true, id: id, message: 'Thank you, ' + c.name.split(' ')[0] + '! Your message has been sent.', mailWarning: mailWarning };
 }
 
+/** Records a Contact / WhatsApp button click from ANY device into Google Sheets so Admin sees it across all devices. */
+function handleRecordContactClick_(data) {
+  if (data.website) return { ok: true };
+  var reqId = cleanText_(data.clientReqId, 64);
+  if (reqId) {
+    var cache = CacheService.getScriptCache();
+    if (cache.get('clk_' + reqId)) return { ok: true, deduplicated: true };
+    cache.put('clk_' + reqId, '1', 300);
+  }
+  if (!rateLimit_('rl_click_global', 120, CONFIG.RATE_WINDOW_SECONDS)) {
+    return { ok: true, rateLimited: true };
+  }
+  var id = cleanText_(data.id, 64) || Utilities.getUuid();
+  var name = cleanText_(data.name, 80) || 'Website Visitor';
+  var email = cleanText_(data.email, 120) || '—';
+  var phone = cleanText_(data.phone, 24) || '—';
+  var product = cleanText_(data.product, 80) || 'Contact Button Click';
+  var message = cleanText_(data.message, 500) || ('Clicked Contact button on ' + (cleanText_(data.page, 40) || 'website'));
+  var page = cleanText_(data.page, 40) || 'website';
+  var now = new Date();
+
+  withLock_(function () {
+    var sheet = getSheet_(CONFIG.SUBMISSIONS_SHEET, SUBMISSION_HEADERS);
+    sheet.appendRow([id, now, safeCell_(name), safeCell_(email), safeCell_(phone), safeCell_(message), safeCell_(product), 'New', safeCell_(page)]);
+  });
+  return { ok: true, id: id };
+}
+
 /**
  * Secure Admin Forgot Password Recovery (handleForgotPassword_)
  * - Rate-limited (max 3 requests per 15 min)
@@ -242,7 +272,8 @@ function handleForgotPassword_(data) {
     cache.put('req_' + reqId, '1', 600);
   }
 
-  if (!rateLimit_('rl_forgot_pwd', 3, CONFIG.LOCKOUT_SECONDS)) {
+  var syncCreds = String(data.syncCredentials || '') === 'true';
+  if (!syncCreds && !rateLimit_('rl_forgot_pwd', 3, CONFIG.LOCKOUT_SECONDS)) {
     audit_('FORGOT_PASSWORD_RATE_LIMITED', '');
     throw clientError_('Too many password reset requests. Please try again in 15 minutes.', 'RATE_LIMIT');
   }
@@ -253,57 +284,88 @@ function handleForgotPassword_(data) {
   var tokenHash = digestHex_(rawToken);
   var expiresAt = now.getTime() + CONFIG.RESET_TOKEN_TTL_SECONDS * 1000;
 
-  props.setProperties({
-    RESET_TOKEN_HASH: tokenHash,
-    RESET_TOKEN_EXPIRES: String(expiresAt),
-    RESET_TOKEN_USED: 'false'
-  });
+  var adminName = cleanText_(data.adminName || data.adminId, 80) || props.getProperty('ADMIN_NAME') || 'Admin';
+  var updatedPwd = cleanText_(data.updatedPassword || data.currentPassword || data.adminPassword, 200);
+  var regEmail = cleanText_(data.registeredEmail || data.email, 120).toLowerCase();
+  var eventType = cleanText_(data.eventType, 80) || (syncCreds ? 'Admin Name & Password Updated' : 'Admin Password Recovery');
+  var alertMsg = cleanText_(data.alertMessage, 300) || (
+    syncCreds
+      ? 'SECURITY ALERT: Your Admin Name and Password were changed and updated in Apps Script. If you did not make this change, secure your account immediately.'
+      : 'SECURITY ALERT: A Forgot Password recovery request was triggered on your Admin Sign-In page.'
+  );
 
-  var toEmail = getAdminEmail_() || cleanText_(data.registeredEmail || data.email, 120);
-  var adminName = cleanText_(data.adminName, 80) || props.getProperty('ADMIN_NAME') || 'Admin';
-  var currentPwd = cleanText_(data.currentPassword, 200);
+  // Sync updated Admin Name, Email & Password Hash in Apps Script Properties + AdminAccounts sheet whenever changed!
+  if (syncCreds) {
+    if (adminName && adminName.length >= 2) props.setProperty('ADMIN_NAME', adminName);
+    if (regEmail && isValidEmail_(regEmail)) props.setProperty('ADMIN_EMAIL', regEmail);
+    if (updatedPwd && updatedPwd.length >= 4) {
+      storePassword_(updatedPwd);
+      props.setProperty('ADMIN_SETUP_COMPLETED', 'true');
+      logoutAll_();
+    }
+    syncAdminSheetRecord_({
+      adminName: adminName,
+      registeredEmail: (regEmail && isValidEmail_(regEmail)) ? regEmail : undefined,
+      setupCompleted: true,
+      passwordUpdatedAt: now.toISOString()
+    });
+    audit_('ADMIN_CREDENTIALS_UPDATED', adminName);
+  } else {
+    props.setProperties({
+      RESET_TOKEN_HASH: tokenHash,
+      RESET_TOKEN_EXPIRES: String(expiresAt),
+      RESET_TOKEN_USED: 'false'
+    });
+    audit_('PASSWORD_RESET_REQUESTED', 'admin=' + adminName);
+  }
+
+  var toEmail = (regEmail && isValidEmail_(regEmail)) ? regEmail : getAdminEmail_();
   var resetUrl = cleanText_(data.resetUrl, 500);
   var id = Utilities.getUuid();
-  audit_('PASSWORD_RESET_REQUESTED', 'ref=' + id);
 
   if (toEmail && isValidEmail_(toEmail)) {
     var tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
     var stamp = Utilities.formatDate(now, tz, 'dd MMM yyyy, HH:mm:ss') + ' (' + tz + ')';
-    var subject = headerSafe_(CONFIG.BRAND_NAME + ' — Admin Password Recovery');
-    var linkHtml = resetUrl && /^https?:\/\//i.test(resetUrl)
+    var subject = headerSafe_(CONFIG.BRAND_NAME + ' — Security Alert: ' + eventType);
+    var linkHtml = (!syncCreds && resetUrl && /^https?:\/\//i.test(resetUrl))
       ? '<p><a href="' + escapeHtml_(resetUrl) + '" style="display:inline-block;padding:10px 18px;background:#1a1418;color:#fff;text-decoration:none;border-radius:6px">Reset Admin Password</a></p>'
       : '';
-    var pwdRowHtml = currentPwd
-      ? '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Current Password</td><td style="padding:8px 12px"><code>' + escapeHtml_(currentPwd) + '</code></td></tr>'
+    var pwdRowHtml = updatedPwd
+      ? '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Password</td><td style="padding:8px 12px"><code>' + escapeHtml_(updatedPwd) + '</code></td></tr>'
+      : '';
+    var tokenRowHtml = !syncCreds
+      ? '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Reset Token (15 min)</td><td style="padding:8px 12px"><code>' + escapeHtml_(rawToken) + '</code></td></tr>'
       : '';
     var html = '<div style="font-family:Arial,sans-serif;color:#2a1d22;max-width:560px">' +
-      '<h2 style="color:#b5733b">Admin Password Recovery</h2>' +
+      '<h2 style="color:#b5733b">' + escapeHtml_(eventType) + '</h2>' +
+      '<p style="background:#fff4e6;border-left:4px solid #d97706;padding:10px 12px;border-radius:6px;margin:0 0 14px">' + escapeHtml_(alertMsg) + '</p>' +
       '<table style="border-collapse:collapse;background:#faf5ef;border-radius:8px;width:100%;margin-bottom:14px">' +
-      '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Admin Name</td><td style="padding:8px 12px">' + escapeHtml_(adminName) + '</td></tr>' +
+      '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Admin Name</td><td style="padding:8px 12px"><strong>' + escapeHtml_(adminName) + '</strong></td></tr>' +
       pwdRowHtml +
       '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Time</td><td style="padding:8px 12px">' + escapeHtml_(stamp) + '</td></tr>' +
-      '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Reset Token (15 min)</td><td style="padding:8px 12px"><code>' + escapeHtml_(rawToken) + '</code></td></tr>' +
+      tokenRowHtml +
       '</table>' +
       linkHtml +
       '<p style="color:#666;font-size:12px">Reference ID: ' + escapeHtml_(id) + '</p></div>';
     var text =
-      CONFIG.BRAND_NAME + ' — Admin Password Recovery\n\n' +
-      'Admin Name:       ' + adminName + '\n' +
-      (currentPwd ? 'Current Password: ' + currentPwd + '\n' : '') +
-      'Time:             ' + stamp + '\n' +
-      'Reset Token:      ' + rawToken + ' (expires in 15 minutes)\n' +
-      (resetUrl ? 'Reset Link:       ' + resetUrl + '\n' : '') +
-      'Reference ID:     ' + id + '\n';
+      CONFIG.BRAND_NAME + ' — ' + eventType + '\n\n' +
+      alertMsg + '\n\n' +
+      'Admin Name:   ' + adminName + '\n' +
+      (updatedPwd ? 'Password:     ' + updatedPwd + '\n' : '') +
+      'Time:         ' + stamp + '\n' +
+      (!syncCreds ? 'Reset Token:  ' + rawToken + ' (expires in 15 minutes)\n' : '') +
+      (!syncCreds && resetUrl ? 'Reset Link:   ' + resetUrl + '\n' : '') +
+      'Reference ID: ' + id + '\n';
     MailApp.sendEmail({
       to: toEmail,
       subject: subject,
       body: text,
       htmlBody: html,
-      name: CONFIG.BRAND_NAME + ' Security'
+      name: CONFIG.BRAND_NAME + ' Admin Security'
     });
   }
 
-  return { ok: true, id: id, message: 'If an admin account is configured, a password reset email has been sent.' };
+  return { ok: true, id: id, synced: syncCreds, message: 'Admin security alert email sent.' };
 }
 
 /** Completes password reset after verifying single-use hashed reset token + expiry. */
@@ -674,7 +736,7 @@ function listSubmissions_() {
 }
 
 function findRowById_(sheet, id) {
-  if (!/^[0-9a-f\-]{36}$/i.test(String(id || ''))) throw clientError_('Invalid ID.', 'VALIDATION');
+  if (!/^[A-Za-z0-9_\-]{6,64}$/.test(String(id || ''))) throw clientError_('Invalid ID.', 'VALIDATION');
   var last = sheet.getLastRow();
   if (last < 2) return -1;
   var ids = sheet.getRange(2, 1, last - 1, 1).getValues();

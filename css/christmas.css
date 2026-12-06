@@ -33,6 +33,36 @@ html.xmas-mode[data-theme="light"] {
 }
 
 /* Hidden completely in Normal Mode */
+.xmas-corner-garland { display: none; }
+
+html.xmas-mode .xmas-corner-garland {
+  display: block;
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  width: clamp(130px, 19vw, 260px);
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.28));
+}
+html.xmas-mode .xmas-corner-garland img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+html.xmas-mode .xmas-corner-garland--left {
+  left: 0;
+}
+html.xmas-mode .xmas-corner-garland--right {
+  right: 0;
+  transform: scaleX(-1);
+}
+@media (max-width: 640px) {
+  html.xmas-mode .xmas-corner-garland {
+    width: clamp(92px, 28vw, 132px);
+    opacity: 0.9;
+  }
+}
 .xmas-hero-left,
 .xmas-hero-right,
 .xmas-hero-lights { display: none; }

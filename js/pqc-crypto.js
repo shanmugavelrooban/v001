@@ -309,6 +309,47 @@
     });
   }
 
+  /* ---------------- 5. PQC-Encrypted Refresh Token Engine (Ring-LWE KEM + AES-256-GCM) ---------------- */
+  function issueEncryptedRefreshToken(claims, ttlSeconds) {
+    var kp = generateLweKeyPair();
+    var now = Math.floor(Date.now() / 1000);
+    var payload = Object.assign({}, claims || {}, {
+      jti: toB64Url(randomBytes(24)),
+      iat: now,
+      exp: now + (ttlSeconds || 7 * 24 * 60 * 60),
+      suite: SUITE
+    });
+    return hybridEncrypt(payload, kp).then(function (env) {
+      return {
+        suite: SUITE,
+        envelope: { suite: env.suite, kem: env.kem, salt: env.salt, iv: env.iv, ciphertext: env.ciphertext },
+        lweKeyPair: kp,
+        exp: payload.exp
+      };
+    });
+  }
+
+  function verifyAndRotateRefreshToken(bundle, ttlSeconds) {
+    if (!bundle || !bundle.envelope || !bundle.lweKeyPair || !bundle.lweKeyPair.sk) {
+      return Promise.resolve(null);
+    }
+    return hybridDecrypt(bundle.envelope, bundle.lweKeyPair.sk)
+      .then(function (claims) {
+        if (!claims || typeof claims.exp !== "number" || claims.exp * 1000 <= Date.now()) {
+          return null;
+        }
+        return issueEncryptedRefreshToken({
+          sub: claims.sub,
+          role: claims.role,
+          ver: claims.ver,
+          scope: claims.scope
+        }, ttlSeconds).then(function (rotated) {
+          return { claims: claims, rotatedBundle: rotated };
+        });
+      })
+      .catch(function () { return null; });
+  }
+
   var api = {
     SUITE: SUITE,
     generateLweKeyPair: generateLweKeyPair,
@@ -322,6 +363,8 @@
     verifyPqcJws: verifyPqcJws,
     fingerprint: fingerprint,
     sealPayload: sealPayload,
+    issueEncryptedRefreshToken: issueEncryptedRefreshToken,
+    verifyAndRotateRefreshToken: verifyAndRotateRefreshToken,
     randomB64: function (n) { return toB64Url(randomBytes(n || 48)); }
   };
 
@@ -329,12 +372,28 @@
     module.exports = api;
   } else {
     root.BFW_PQC = Object.freeze(api);
-    // Always-on silent page integrity seal on every public & admin page
+    // Always-on full-website PQC page seal + encrypted refresh token bundle on every public & admin page
     try {
-      if (typeof sessionStorage !== "undefined" && !sessionStorage.getItem("bfw_pqc_page_seal")) {
-        fingerprint((typeof location !== "undefined" ? location.pathname : "/") + "|init").then(function (fp) {
-          try { sessionStorage.setItem("bfw_pqc_page_seal", fp); } catch (_) {}
-        });
+      if (typeof sessionStorage !== "undefined") {
+        var pagePath = typeof location !== "undefined" ? location.pathname : "/";
+        if (!sessionStorage.getItem("bfw_pqc_page_seal")) {
+          fingerprint(pagePath + "|init").then(function (fp) {
+            try { sessionStorage.setItem("bfw_pqc_page_seal", fp); } catch (_) {}
+          });
+        }
+        var existingBundle = null;
+        try { existingBundle = JSON.parse(sessionStorage.getItem("bfw_pqc_refresh_v1") || "null"); } catch (_) {}
+        if (!existingBundle) {
+          issueEncryptedRefreshToken({ sub: "visitor", scope: "site", page: pagePath }, 86400).then(function (bundle) {
+            try { sessionStorage.setItem("bfw_pqc_refresh_v1", JSON.stringify(bundle)); } catch (_) {}
+          }).catch(function () {});
+        } else {
+          verifyAndRotateRefreshToken(existingBundle, 86400).then(function (res) {
+            if (res && res.rotatedBundle) {
+              try { sessionStorage.setItem("bfw_pqc_refresh_v1", JSON.stringify(res.rotatedBundle)); } catch (_) {}
+            }
+          }).catch(function () {});
+        }
       }
     } catch (_) {}
   }

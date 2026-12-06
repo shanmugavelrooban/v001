@@ -38,25 +38,75 @@
     return "https://wa.me/" + waNum + "?text=" + encodeURIComponent(text);
   }
 
-  /** Appends a new unread requirement notification to localStorage so admin.html sees it immediately */
+  /** Sends Contact / WhatsApp button notifications to shared Google Apps Script so Admin on ANY device receives them */
+  function pushNotificationToCloud(notif) {
+    try {
+      if (!window.BFW_API_READY || !window.BFW_API_READY()) return;
+      var url = cfg.APPS_SCRIPT_WEB_APP_URL || "";
+      if (!url) return;
+      var params = new URLSearchParams();
+      params.set("action", "recordContactClick");
+      params.set("id", notif.id);
+      params.set("clientReqId", notif.id);
+      params.set("submittedAt", notif.submittedAt);
+      params.set("name", notif.name);
+      params.set("email", notif.email);
+      params.set("phone", notif.phone);
+      params.set("product", notif.product);
+      params.set("message", notif.message);
+      params.set("page", notif.page);
+      params.set("website", "");
+      if (window.BFW_PQC && window.BFW_PQC.SUITE) {
+        params.set("pqcSuite", window.BFW_PQC.SUITE);
+      }
+      try {
+        var pageSeal = sessionStorage.getItem("bfw_pqc_page_seal") || "";
+        if (pageSeal) params.set("pqcSeal", pageSeal.slice(0, 64));
+      } catch (_) {}
+
+      var bodyStr = params.toString();
+      var sent = false;
+      if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+        try {
+          var blob = new Blob([bodyStr], { type: "application/x-www-form-urlencoded;charset=UTF-8" });
+          sent = navigator.sendBeacon(url, blob);
+        } catch (_) { sent = false; }
+      }
+      if (!sent && typeof fetch === "function") {
+        fetch(url, {
+          method: "POST",
+          mode: "no-cors",
+          keepalive: true,
+          headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+          body: bodyStr
+        }).catch(function () {});
+      }
+    } catch (_) { /* ignore cloud push errors */ }
+  }
+
+  /** Appends a new unread requirement notification to localStorage AND shared cloud so admin.html on any device sees it */
   function recordRequirementNotification(entry) {
     try {
       var list = JSON.parse(localStorage.getItem(ENQUIRIES_KEY) || "[]");
       if (!Array.isArray(list)) list = [];
-      list.unshift({
-        id: "notif_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7),
-        submittedAt: new Date().toISOString(),
-        name: entry.name || "WhatsApp Chat Visitor",
-        email: entry.email || "WhatsApp Requirement",
+      var notif = {
+        id: entry.id || ("notif_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7)),
+        submittedAt: entry.submittedAt || new Date().toISOString(),
+        name: entry.name || "Website Contact Visitor",
+        email: entry.email || ("Page: " + (entry.page || page || "website")),
         phone: entry.phone || "+" + waNum,
         product: entry.product || "Handmade Requirement",
-        message: entry.message || "Clicked WhatsApp Chat requirement.",
+        message: entry.message || "Clicked Contact / WhatsApp requirement.",
         status: "New",
         unread: true,
         page: entry.page || page || "website"
-      });
+      };
+      list.unshift(notif);
       localStorage.setItem(ENQUIRIES_KEY, JSON.stringify(list.slice(0, 300)));
       window.dispatchEvent(new CustomEvent("bfw:notifications-updated"));
+      if (!entry.skipCloud) {
+        pushNotificationToCloud(notif);
+      }
     } catch (e) { /* ignore storage errors */ }
   }
 
@@ -65,23 +115,72 @@
     KEY: ENQUIRIES_KEY
   };
 
-  // Global listener: every click on ANY WhatsApp link or product enquiry button records an unread requirement notification
+  // Global listener: every click on ANY Contact, WhatsApp, Phone, or Product Enquiry button records a cross-device notification
   document.addEventListener("click", function (e) {
-    var waAnchor = e.target.closest('a[href*="wa.me"], a[data-notify-product]');
-    if (!waAnchor) return;
-    var prodAttr = waAnchor.getAttribute("data-notify-product");
+    if (page === "admin") return;
+    var trigger = e.target.closest('a[href*="wa.me"], a[data-notify-product], a[href*="contact.html"], a[href^="tel:"], [data-notify-contact]');
+    if (!trigger) return;
+
+    var prodAttr = trigger.getAttribute("data-notify-product");
     if (prodAttr) {
       recordRequirementNotification({
-        name: "Product Enquiry Click",
+        name: "Product Contact Click",
         email: "Page: " + (page || "shop"),
         phone: "+" + waNum,
         product: prodAttr,
-        message: "Visitor clicked Enquire / Contact for candle: " + prodAttr,
+        message: "Visitor clicked Contact / Enquire for candle: " + prodAttr,
         page: page || "shop"
       });
       return;
     }
-    var href = waAnchor.getAttribute("href") || "";
+
+    var href = trigger.getAttribute("href") || "";
+    var labelText = (trigger.textContent || "").replace(/\s+/g, " ").trim();
+
+    // 1. Contact page links / Contact CTA buttons on any page
+    if (href.indexOf("contact.html") !== -1 || trigger.hasAttribute("data-notify-contact")) {
+      var prodFromHref = "";
+      try {
+        var cu = new URL(href, window.location.href);
+        prodFromHref = cu.searchParams.get("product") || "";
+      } catch (_) {}
+      var cardEl = trigger.closest(".product-card");
+      var modalEl = trigger.closest(".modal");
+      var ctxProduct = prodFromHref;
+      if (!ctxProduct && cardEl) {
+        var cName = cardEl.querySelector(".product-card__name");
+        ctxProduct = cName ? cName.textContent.trim() : "";
+      }
+      if (!ctxProduct && modalEl) {
+        var modName = modalEl.querySelector("[data-modal-name]");
+        ctxProduct = modName ? modName.textContent.trim() : "";
+      }
+      var title = ctxProduct || labelText || "Contact Page Button";
+      recordRequirementNotification({
+        name: "Contact Button Visitor",
+        email: "Page: " + (page || "home"),
+        phone: "+" + waNum,
+        product: title,
+        message: "Visitor clicked Contact button (" + (labelText || "Contact") + ") on " + (page || "website") + " page.",
+        page: page || "home"
+      });
+      return;
+    }
+
+    // 2. Direct Phone Call links
+    if (href.indexOf("tel:") === 0) {
+      recordRequirementNotification({
+        name: "Phone Call Click",
+        email: "Page: " + (page || "home"),
+        phone: href.replace(/^tel:/i, "") || ("+" + waNum),
+        product: "Direct Phone Contact",
+        message: "Visitor clicked phone contact (" + (labelText || href.replace(/^tel:/i, "")) + ") on " + (page || "website") + " page.",
+        page: page || "home"
+      });
+      return;
+    }
+
+    // 3. WhatsApp Chat links
     var msgText = "";
     try {
       var u = new URL(href);
@@ -94,9 +193,9 @@
     }
 
     var reqTitle = "";
-    var card = waAnchor.closest(".product-card");
-    var modal = waAnchor.closest(".modal");
-    var faqCard = waAnchor.closest(".value");
+    var card = trigger.closest(".product-card");
+    var modal = trigger.closest(".modal");
+    var faqCard = trigger.closest(".value");
     if (card) {
       var nameEl = card.querySelector(".product-card__name");
       reqTitle = nameEl ? nameEl.textContent.trim() : "Product Requirement";
@@ -107,7 +206,7 @@
       var h3 = faqCard.querySelector("h3");
       reqTitle = h3 ? h3.textContent.trim() : "Help Center Requirement";
     } else {
-      reqTitle = (waAnchor.textContent || "").trim() || "WhatsApp Handmade Requirement";
+      reqTitle = labelText || "WhatsApp Handmade Requirement";
     }
 
     recordRequirementNotification({
