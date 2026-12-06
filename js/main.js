@@ -245,20 +245,75 @@
     };
   }
 
-  function localProducts() {
-    try {
-      var saved = JSON.parse(localStorage.getItem("bfw_admin_products") || "null");
-      if (Array.isArray(saved) && saved.length) {
-        var cleanSaved = saved.map(sanitizeProduct).filter(function (p) { return p && p.visible; });
-        if (cleanSaved.length) return cleanSaved;
-      }
-    } catch (e) { /* ignore */ }
+  function defaultFallbackProducts() {
     return (window.BFW_PRODUCTS || []).map(sanitizeProduct).filter(Boolean);
   }
 
-  /** Loads the catalogue from local studio data (plus any Admin Panel edits) without cross-origin CORS requests. */
-  function loadProducts() {
-    return Promise.resolve(localProducts());
+  var cloudState = {
+    products: null,
+    settings: { santaBotEnabled: true },
+    updatedAt: ""
+  };
+  window.BFW_CLOUD_STATE = cloudState;
+
+  function fetchCloudSnapshot() {
+    if (!window.BFW_API_READY || !window.BFW_API_READY() || !window.BFW_CLOUD) {
+      var fallback = defaultFallbackProducts();
+      cloudState.products = fallback;
+      return Promise.resolve(cloudState);
+    }
+    return window.BFW_CLOUD.get("sync")
+      .then(function (data) {
+        if (!data || !data.ok) {
+          if (!cloudState.products) cloudState.products = defaultFallbackProducts();
+          return cloudState;
+        }
+        var rawList = Array.isArray(data.products) ? data.products : [];
+        var cleanList = rawList.map(sanitizeProduct).filter(function (p) { return p && p.visible; });
+        var nextProducts = cleanList.length ? cleanList : defaultFallbackProducts();
+        var nextSanta = !(data.settings && data.settings.santaBotEnabled === false);
+        var versionChanged = String(data.updatedAt || "") !== String(cloudState.updatedAt || "");
+        var santaChanged = cloudState.settings.santaBotEnabled !== nextSanta;
+
+        cloudState.products = nextProducts;
+        cloudState.settings = { santaBotEnabled: nextSanta };
+        cloudState.updatedAt = String(data.updatedAt || "");
+
+        if (santaChanged) {
+          window.dispatchEvent(new CustomEvent("bfw:santa-toggle", { detail: { enabled: nextSanta } }));
+        }
+        if (versionChanged) {
+          window.dispatchEvent(new CustomEvent("bfw:cloud-sync", { detail: cloudState }));
+        }
+        return cloudState;
+      })
+      .catch(function () {
+        if (!cloudState.products) cloudState.products = defaultFallbackProducts();
+        return cloudState;
+      });
+  }
+
+  /** Always fetches the latest visible catalogue from the Central Cloud Database (single source of truth). */
+  function loadProducts(forceFresh) {
+    if (!forceFresh && Array.isArray(cloudState.products) && cloudState.products.length) {
+      return Promise.resolve(cloudState.products);
+    }
+    return fetchCloudSnapshot().then(function (st) {
+      return Array.isArray(st.products) && st.products.length ? st.products : defaultFallbackProducts();
+    });
+  }
+
+  var publicSyncTimer = null;
+  function startPublicCloudSync() {
+    if (publicSyncTimer) return;
+    fetchCloudSnapshot();
+    publicSyncTimer = setInterval(function () {
+      if (!document.hidden) fetchCloudSnapshot();
+    }, 15000);
+    window.addEventListener("focus", function () { fetchCloudSnapshot(); });
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) fetchCloudSnapshot();
+    });
   }
 
   function enquiryHref(p) {
@@ -346,19 +401,20 @@
     });
   }
 
-  window.addEventListener("storage", function (e) {
-    if (e.key === "bfw_admin_products") initFeatured();
+  window.addEventListener("bfw:cloud-sync", function () {
+    initFeatured();
   });
   window.addEventListener("bfw:langchange", function () {
     initFeatured();
   });
 
-  window.BFW = { loadProducts: loadProducts, productCard: productCard, observeReveal: observeReveal, enquiryHref: enquiryHref, sanitizeProduct: sanitizeProduct };
+  window.BFW = { loadProducts: loadProducts, syncNow: fetchCloudSnapshot, productCard: productCard, observeReveal: observeReveal, enquiryHref: enquiryHref, sanitizeProduct: sanitizeProduct };
 
   document.addEventListener("DOMContentLoaded", function () {
     initVideo();
     initSmoothScroll();
     observeReveal(document);
+    startPublicCloudSync();
     initFeatured();
   });
 })();

@@ -360,6 +360,38 @@ test("12. All 5 HTML pages, scripts, stylesheets, background video, logo & 16 pr
   }
 });
 
+test("13. Central Cloud Global Sync: sync, adminSync, saveSettings & clearSubmissions", () => {
+  // Re-login after logoutAll test to get fresh token
+  const loginRes = post(sandbox, { action: "login", password: "SuperSecretPassword!2026" });
+  assert.strictEqual(loginRes.ok, true);
+  const freshToken = loginRes.token;
+
+  // Toggle Santa Bot OFF in central DB
+  const setRes = post(sandbox, { action: "saveSettings", token: freshToken, settings: { santaBotEnabled: false } });
+  assert.strictEqual(setRes.ok, true);
+  assert.strictEqual(setRes.settings.santaBotEnabled, false);
+
+  // Public GET ?action=sync reflects updated products + settings for all devices
+  const pubSync = JSON.parse(sandbox.doGet({ parameter: { action: "sync" } }).getContent());
+  assert.strictEqual(pubSync.ok, true);
+  assert.strictEqual(pubSync.setupCompleted, true);
+  assert.strictEqual(pubSync.settings.santaBotEnabled, false);
+  assert.ok(Array.isArray(pubSync.products) && pubSync.products.length === 16);
+
+  // Admin POST adminSync returns products, submissions & settings together
+  const admSync = post(sandbox, { action: "adminSync", token: freshToken });
+  assert.strictEqual(admSync.ok, true);
+  assert.strictEqual(admSync.products.length, 16);
+  assert.ok(admSync.submissions.length >= 1);
+  assert.strictEqual(admSync.settings.santaBotEnabled, false);
+
+  // Clear all submissions centrally
+  const clr = post(sandbox, { action: "clearSubmissions", token: freshToken });
+  assert.strictEqual(clr.ok, true);
+  const afterClr = post(sandbox, { action: "adminSync", token: freshToken });
+  assert.strictEqual(afterClr.submissions.length, 0);
+});
+
 const failed = results.filter((r) => !r.ok);
 console.log(`\nSummary: ${results.length - failed.length}/${results.length} checks passed.\n`);
 if (failed.length) process.exit(1);

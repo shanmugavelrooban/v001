@@ -84,11 +84,9 @@
     } catch (_) { /* ignore cloud push errors */ }
   }
 
-  /** Appends a new unread requirement notification to localStorage AND shared cloud so admin.html on any device sees it */
+  /** Pushes a new unread requirement notification directly to the Central Cloud Database (no browser-only DB). */
   function recordRequirementNotification(entry) {
     try {
-      var list = JSON.parse(localStorage.getItem(ENQUIRIES_KEY) || "[]");
-      if (!Array.isArray(list)) list = [];
       var notif = {
         id: entry.id || ("notif_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7)),
         submittedAt: entry.submittedAt || new Date().toISOString(),
@@ -101,13 +99,11 @@
         unread: true,
         page: entry.page || page || "website"
       };
-      list.unshift(notif);
-      localStorage.setItem(ENQUIRIES_KEY, JSON.stringify(list.slice(0, 300)));
-      window.dispatchEvent(new CustomEvent("bfw:notifications-updated"));
       if (!entry.skipCloud) {
         pushNotificationToCloud(notif);
       }
-    } catch (e) { /* ignore storage errors */ }
+      window.dispatchEvent(new CustomEvent("bfw:notifications-updated"));
+    } catch (e) { /* ignore errors */ }
   }
 
   window.BFW_NOTIFY = {

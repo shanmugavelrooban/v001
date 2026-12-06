@@ -33,7 +33,10 @@
   const isHomePage = (document.body && document.body.getAttribute("data-page")) === "home";
 
   function isBotEnabledByAdmin() {
-    try { return localStorage.getItem(SANTA_BOT_KEY) !== "false"; } catch (_) { return true; }
+    if (window.BFW_CLOUD_STATE && window.BFW_CLOUD_STATE.settings) {
+      return window.BFW_CLOUD_STATE.settings.santaBotEnabled !== false;
+    }
+    return true;
   }
 
   function buildWhatsAppUrl(text) {
@@ -41,13 +44,10 @@
   }
 
   function getProducts() {
-    try {
-      const saved = JSON.parse(localStorage.getItem("bfw_admin_products") || "null");
-      if (Array.isArray(saved) && saved.length) {
-        const visible = saved.filter((p) => p && p.visible !== false);
-        if (visible.length) return visible;
-      }
-    } catch (_) {}
+    if (window.BFW_CLOUD_STATE && Array.isArray(window.BFW_CLOUD_STATE.products) && window.BFW_CLOUD_STATE.products.length) {
+      const visible = window.BFW_CLOUD_STATE.products.filter((p) => p && p.visible !== false);
+      if (visible.length) return visible;
+    }
     if (Array.isArray(window.BFW_PRODUCTS) && window.BFW_PRODUCTS.length) return window.BFW_PRODUCTS;
     return [
       { id: "aqua-rose", name: "Aqua Rose Bloom", category: "floral", badge: "Signature", featured: true, image: "assets/images/products/aqua-rose.jpg", description: "Full-petal rose sculpted in calm turquoise wax." },

@@ -151,9 +151,13 @@
   }
 
   function apiPost(payload) {
+    payload = Object.assign({}, payload || {});
     payload.token = state.token;
+    if (window.BFW_CLOUD && window.BFW_API_READY && window.BFW_API_READY()) {
+      return window.BFW_CLOUD.post(payload);
+    }
     var url = CFG.APPS_SCRIPT_WEB_APP_URL;
-    if (!url) return Promise.resolve({ ok: true });
+    if (!url) return Promise.resolve({ ok: false, offline: true });
     return sendViaContactProcess(url, payload, CFG.REQUEST_TIMEOUT_MS);
   }
 
@@ -179,14 +183,14 @@
     return { slug: slug, label: raw || "Custom" };
   }
 
-  /** Converts a chosen local File into a compact PNG data URL so it displays immediately */
+  /** Converts a chosen local File into a compact JPEG data URL (<= 42 KB) so it syncs cleanly to the central cloud DB */
   function fileToDataUrl(file) {
     return new Promise(function (resolve, reject) {
       var reader = new FileReader();
       reader.onload = function () {
         var img = new Image();
         img.onload = function () {
-          var maxSide = 680;
+          var maxSide = 480;
           var scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
           var w = Math.max(1, Math.round(img.width * scale));
           var h = Math.max(1, Math.round(img.height * scale));
@@ -195,7 +199,13 @@
           canvas.height = h;
           var ctx = canvas.getContext("2d");
           ctx.drawImage(img, 0, 0, w, h);
-          resolve(canvas.toDataURL("image/png", 0.88));
+          var quality = 0.78;
+          var out = canvas.toDataURL("image/jpeg", quality);
+          while (out.length > 42000 && quality > 0.35) {
+            quality -= 0.1;
+            out = canvas.toDataURL("image/jpeg", quality);
+          }
+          resolve(out);
         };
         img.onerror = reject;
         img.src = reader.result;
@@ -300,8 +310,12 @@
     }
 
     function showDashboard() {
-      auth.getCurrentSession().then(function (session) {
-        if (!session) { showLogin(); return; }
+      var live = refreshApiStatus();
+      var verifyPromise = (live && state.token && window.BFW_CLOUD)
+        ? window.BFW_CLOUD.post({ action: "verify", token: state.token }).then(function (r) { return Boolean(r && r.ok); })
+        : auth.getCurrentSession().then(function (s) { return Boolean(s); });
+      verifyPromise.then(function (valid) {
+        if (!valid) { showLogin(); return; }
         removeSetupViewPermanently();
         loginView.hidden = true;
         dashView.hidden = false;
@@ -322,46 +336,29 @@
     }
 
     function postAppsScriptJson(payload) {
-      var url = CFG.APPS_SCRIPT_WEB_APP_URL;
-      if (!url || typeof fetch !== "function") return Promise.resolve({ ok: false, offline: true });
-      var isLocalhost = /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname || "");
-      var req = isLocalhost
-        ? fetch("/api/apps-script", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ targetUrl: url, payload: payload })
-          })
-        : fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify(payload)
-          });
-      return req
-        .then(function (r) { return r.ok ? r.json() : { ok: false, error: "Server error." }; })
-        .catch(function () { return { ok: false, error: "Could not reach Apps Script server." }; });
+      if (window.BFW_CLOUD && window.BFW_API_READY && window.BFW_API_READY()) {
+        return window.BFW_CLOUD.post(payload);
+      }
+      return Promise.resolve({ ok: false, offline: true, error: "Central cloud database not configured." });
     }
 
     function checkServerSetupStatus() {
-      if (!window.BFW_API_READY || !window.BFW_API_READY()) return Promise.resolve(false);
-      var url = CFG.APPS_SCRIPT_WEB_APP_URL || "";
-      if (!url || typeof fetch !== "function") return Promise.resolve(false);
-      var endpoint = url + (url.indexOf("?") === -1 ? "?" : "&") + "action=setupStatus&_t=" + Date.now();
-      return fetch(endpoint, { method: "GET", cache: "no-store" })
-        .then(function (res) { return res.ok ? res.json() : null; })
+      if (!window.BFW_API_READY || !window.BFW_API_READY() || !window.BFW_CLOUD) return Promise.resolve(false);
+      return window.BFW_CLOUD.get("setupStatus")
         .then(function (data) { return Boolean(data && data.ok && data.setupCompleted === true); })
         .catch(function () { return false; });
     }
 
-    /* ---------- Email Dispatch Helpers (Sends Admin Name & Password to Registered Email; No Sign-In Reset Box) ---------- */
+    /* ---------- Email Dispatch Helpers (Central Cloud Recovery — No Sign-In Reset Box) ---------- */
     function sendRecoveryEmail(recoveryData) {
-      if (!window.BFW_API_READY || !window.BFW_API_READY()) {
+      if (!window.BFW_API_READY || !window.BFW_API_READY() || !window.BFW_CLOUD) {
         return Promise.resolve({ ok: false, offline: true });
       }
       var reqId = "rcv_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
-      var activeName = (recoveryData && (recoveryData.adminName || recoveryData.registeredEmail)) || "Admin";
+      var activeName = (recoveryData && (recoveryData.adminName || recoveryData.registeredEmail)) || "";
       var activePwd = (recoveryData && recoveryData.currentPassword) || "";
       var regEmail = (recoveryData && recoveryData.registeredEmail) || "";
-      var payload = {
+      return window.BFW_CLOUD.post({
         action: "forgotPassword",
         syncCredentials: "false",
         clientReqId: reqId,
@@ -377,37 +374,10 @@
         email: regEmail,
         sentAt: new Date().toLocaleString(),
         website: ""
-      };
-      return sendViaContactProcess(CFG.APPS_SCRIPT_WEB_APP_URL, payload, CFG.REQUEST_TIMEOUT_MS)
-        .then(function () { return { ok: true }; })
-        .catch(function () { return { ok: false }; });
+      });
     }
 
-    function sendPasswordChangedEmail(registeredEmail, eventType, adminName, passwordText) {
-      if (!window.BFW_API_READY || !window.BFW_API_READY()) return Promise.resolve({ ok: false, offline: true });
-      var reqId = "chg_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
-      var activeName = adminName || registeredEmail || "Admin";
-      var activePwd = passwordText || "";
-      return sendViaContactProcess(CFG.APPS_SCRIPT_WEB_APP_URL, {
-        action: "forgotPassword",
-        syncCredentials: "true",
-        clientReqId: reqId,
-        eventType: eventType || "Admin Name & Password Updated",
-        alertMessage: "SECURITY ALERT: Your Admin Name and Password were changed and synced to Apps Script. If you did not make this change, secure your Admin Panel immediately.",
-        adminId: activeName,
-        adminName: activeName,
-        adminPassword: activePwd,
-        currentPassword: activePwd,
-        updatedPassword: activePwd,
-        requestedBy: registeredEmail || activeName,
-        registeredEmail: registeredEmail || "",
-        email: registeredEmail || "",
-        sentAt: new Date().toLocaleString(),
-        website: ""
-      }, CFG.REQUEST_TIMEOUT_MS).catch(function () { return { ok: false }; });
-    }
-
-    /* ---------- 1. First-Time Admin Setup Form (One-Time Only — Permanently Removed Once Set) ---------- */
+    /* ---------- 1. First-Time Admin Setup Form (One-Time Globally in Central Cloud DB) ---------- */
     if (setupForm) {
       setupForm.addEventListener("submit", function (e) {
         e.preventDefault();
@@ -418,81 +388,87 @@
         var setupName = setupForm.adminName ? setupForm.adminName.value.trim() : "";
         var setupEmail = setupForm.registeredEmail ? setupForm.registeredEmail.value.trim().toLowerCase() : "";
         var setupPwd = setupForm.password ? setupForm.password.value : "";
+        var setupConfirm = setupForm.confirmPassword ? setupForm.confirmPassword.value : "";
 
-        auth.completeInitialSetup({
-          adminName: setupName,
-          registeredEmail: setupEmail,
-          password: setupPwd,
-          confirmPassword: setupForm.confirmPassword ? setupForm.confirmPassword.value : ""
-        }).then(function (res) {
-          if (!res.ok) {
-            showBoxStatus(setupStatus, "error", res.error);
+        var nameV = AUTH_LIB.validateAdminName(setupName);
+        if (!nameV.ok) { showBoxStatus(setupStatus, "error", nameV.error); if (btn) btn.disabled = false; return; }
+        var emailV = AUTH_LIB.validateEmail(setupEmail);
+        if (!emailV.ok) { showBoxStatus(setupStatus, "error", emailV.error); if (btn) btn.disabled = false; return; }
+        var pwdV = AUTH_LIB.validatePasswordStrength(setupPwd);
+        if (!pwdV.ok) { showBoxStatus(setupStatus, "error", pwdV.error); if (btn) btn.disabled = false; return; }
+        if (setupPwd !== setupConfirm) { showBoxStatus(setupStatus, "error", "Passwords do not match."); if (btn) btn.disabled = false; return; }
+
+        var live = refreshApiStatus();
+        var setupPromise = live
+          ? postAppsScriptJson({
+              action: "setupAdmin",
+              adminName: nameV.value,
+              registeredEmail: emailV.value,
+              password: setupPwd
+            })
+          : auth.completeInitialSetup({
+              adminName: nameV.value,
+              registeredEmail: emailV.value,
+              password: setupPwd,
+              confirmPassword: setupConfirm
+            });
+
+        setupPromise.then(function (res) {
+          if (!res || !res.ok) {
+            showBoxStatus(setupStatus, "error", (res && res.error) || "Could not complete admin setup.");
+            if (res && res.code === "ALREADY_CONFIGURED") {
+              serverSetupCompleted = true;
+              removeSetupViewPermanently();
+              showLogin("Admin account is already configured. Please sign in.", "info");
+            }
             return;
           }
-          var syncDone = Promise.resolve();
-          if (window.BFW_API_READY && window.BFW_API_READY()) {
-            syncDone = sendViaContactProcess(CFG.APPS_SCRIPT_WEB_APP_URL, {
-              action: "setupAdmin",
-              adminName: setupName,
-              registeredEmail: setupEmail,
-              password: setupPwd
-            }, CFG.REQUEST_TIMEOUT_MS)
-              .catch(function () {})
-              .then(function () {
-                return sendPasswordChangedEmail(setupEmail, "Initial Admin Account Setup", setupName, setupPwd);
-              });
-          }
-          return syncDone.then(function () {
-            setupForm.reset();
-            showBoxStatus(setupStatus, "success", "Admin setup completed! Please sign in.");
-            toast("Admin setup completed!");
-            setTimeout(function () {
-              removeSetupViewPermanently();
-              showLogin("Admin setup completed. Please sign in with your Name and Password.", "success");
-            }, 550);
-          });
+          serverSetupCompleted = true;
+          setupForm.reset();
+          showBoxStatus(setupStatus, "success", "Admin setup completed! Please sign in.");
+          toast("Admin setup completed!");
+          setTimeout(function () {
+            removeSetupViewPermanently();
+            showLogin("Admin setup completed and saved to central database. Please sign in.", "success");
+          }, 550);
         }).finally(function () {
           if (btn) btn.disabled = false;
         });
       });
     }
 
-    /* ---------- 4. Forgot Password (Emails Current/Old Admin Name & Password — Never Shows Reset Form on Sign-In) ---------- */
+    /* ---------- 4. Forgot Password (Emails Current/Old Admin Name & Password from Central Cloud — No Sign-In Reset Box) ---------- */
     if (forgotPwdBtn) {
       forgotPwdBtn.addEventListener("click", function () {
         forgotPwdBtn.disabled = true;
         showBoxLoading(loginStatus);
 
-        var recoveryPromise = auth.isSetupCompleted()
-          ? auth.requestPasswordReset()
-          : (serverSetupCompleted
-              ? Promise.resolve({ ok: true, adminName: "", currentPassword: "", registeredEmail: "" })
-              : Promise.resolve({ ok: false, error: "Admin account not configured." }));
+        var live = refreshApiStatus();
+        var reqPromise = live
+          ? sendRecoveryEmail({})
+          : auth.requestPasswordReset().then(function (res) {
+              if (!res.ok) return res;
+              return sendRecoveryEmail(res);
+            });
 
-        recoveryPromise.then(function (res) {
-          if (!res.ok) {
-            showStatus("error", res.error);
+        reqPromise.then(function (mailRes) {
+          if (mailRes && mailRes.offline) {
+            showStatus("error", "Email service is not connected yet. Configure your Google Apps Script Web App URL in js/config.js.");
             return;
           }
-          return sendRecoveryEmail(res).then(function (mailRes) {
-            if (mailRes && mailRes.offline) {
-              showStatus("error", "Email service is not connected yet. Configure your Google Apps Script Web App URL in js/config.js.");
-              return;
-            }
-            if (!mailRes || !mailRes.ok) {
-              showStatus("error", "Could not send recovery email right now. Please try again.");
-              return;
-            }
-            showStatus("success", "Your current Admin Name & Password have been sent to your registered email. Sign in to change them in the Admin Panel.");
-            toast("Recovery email sent!");
-          });
+          if (!mailRes || !mailRes.ok) {
+            showStatus("error", (mailRes && mailRes.error) || "Could not send recovery email right now. Please try again.");
+            return;
+          }
+          showStatus("success", "Your current Admin Name & Password have been sent to your registered email. Sign in to change them in the Admin Panel.");
+          toast("Recovery email sent!");
         }).finally(function () {
           forgotPwdBtn.disabled = false;
         });
       });
     }
 
-    /* ---------- 2. Admin Login (PBKDF2-HMAC-SHA-512 Hash Verification + 5-Attempt 15-Min Lockout) ---------- */
+    /* ---------- 2. Admin Login (Verified Against Central Cloud Database) ---------- */
     loginForm.addEventListener("submit", function (e) {
       e.preventDefault();
       liveApi = refreshApiStatus();
@@ -509,27 +485,13 @@
       if (submitBtn) submitBtn.disabled = true;
       showBoxLoading(loginStatus);
 
-      var loginPromise;
-      if (auth.isSetupCompleted()) {
-        loginPromise = auth.login({ adminName: enteredId, password: pwd });
-      } else if (serverSetupCompleted && liveApi) {
-        loginPromise = postAppsScriptJson({ action: "login", adminName: enteredId, password: pwd }).then(function (srv) {
-          if (!srv || !srv.ok) {
-            return { ok: false, error: (srv && srv.error) || "Invalid credentials. Please try again." };
-          }
-          return auth.hydrateAccountFromServer({
-            adminName: srv.adminName || enteredId,
-            registeredEmail: srv.registeredEmail || "",
-            password: pwd
-          });
-        });
-      } else {
-        loginPromise = Promise.resolve({ ok: false, error: "Initial setup is required first." });
-      }
+      var loginPromise = liveApi
+        ? postAppsScriptJson({ action: "login", adminName: enteredId, password: pwd })
+        : auth.login({ adminName: enteredId, password: pwd });
 
       loginPromise.then(function (res) {
-        if (!res.ok) {
-          showStatus("error", res.error);
+        if (!res || !res.ok) {
+          showStatus("error", (res && res.error) || "Invalid credentials. Please try again.");
           if (adminPwdInput) adminPwdInput.value = "";
           return;
         }
@@ -592,24 +554,9 @@
       });
     });
 
-    /* ---------- Data loading ---------- */
-    function loadLocalProducts() {
-      try {
-        var saved = JSON.parse(localStorage.getItem("bfw_admin_products") || "null");
-        if (Array.isArray(saved) && saved.length) {
-          saved.forEach(function (p) {
-            if (p && typeof p.image === "string") {
-              p.image = p.image.replace(/^(assets\/images\/products\/[a-z0-9\-]+)\.png$/i, "$1.jpg");
-            }
-          });
-          return saved;
-        }
-      } catch (e) { /* ignore */ }
-      return (window.BFW_PRODUCTS || []).map(function (p) { return Object.assign({}, p); });
-    }
-    function saveLocalProducts(list) {
-      try { localStorage.setItem("bfw_admin_products", JSON.stringify(list)); } catch (e) { /* ignore */ }
-    }
+    /* ---------- Central Cloud Data Loading & Real-Time Polling (Single Source of Truth) ---------- */
+    var seededDefaultProductsOnce = false;
+    var syncInFlight = false;
 
     function syncCategoryDatalist() {
       if (!categoryDatalist) return;
@@ -625,118 +572,113 @@
       );
     }
 
-    function loadLocalSubmissions() {
-      try {
-        var list = JSON.parse(localStorage.getItem(ENQUIRIES_KEY) || "[]");
-        return Array.isArray(list) ? list : [];
-      } catch (e) {
-        return [];
+    function publishAdminStateForHelpers() {
+      window.BFW_ADMIN_STATE = {
+        products: state.products,
+        submissions: state.submissions,
+        settings: state.settings || { santaBotEnabled: true }
+      };
+    }
+
+    function applyCloudSubmissions(list) {
+      var rows = Array.isArray(list) ? list : [];
+      state.submissions = rows.map(function (row) {
+        var st = String(row.status || "New").trim() || "New";
+        return {
+          id: String(row.id || "").trim(),
+          submittedAt: row.submittedAt || new Date().toISOString(),
+          name: row.name || "Website Visitor",
+          email: row.email || "Not provided",
+          phone: row.phone || "",
+          product: row.product || "Handmade Requirement",
+          message: row.message || "",
+          status: st,
+          unread: st === "New",
+          page: row.page || "website"
+        };
+      }).filter(function (s) { return Boolean(s.id); });
+      state.submissions.sort(function (a, b) {
+        return String(b.submittedAt || "").localeCompare(String(a.submittedAt || ""));
+      });
+      publishAdminStateForHelpers();
+      renderSubmissions();
+    }
+
+    function applyCloudSettings(settings) {
+      var enabled = !(settings && settings.santaBotEnabled === false);
+      state.settings = { santaBotEnabled: enabled };
+      if (santaToggle) santaToggle.checked = enabled;
+      if (santaStateLabel) santaStateLabel.textContent = enabled ? "ON" : "OFF";
+      publishAdminStateForHelpers();
+      window.dispatchEvent(new CustomEvent("bfw:santa-toggle", { detail: { enabled: enabled } }));
+    }
+
+    /** Pulls latest Products, Submissions, and Settings directly from the Central Cloud Database */
+    function syncAdminFromCloud(silent) {
+      liveApi = refreshApiStatus();
+      if (!liveApi || !window.BFW_CLOUD) {
+        state.products = (window.BFW_PRODUCTS || []).map(function (p) { return Object.assign({}, p); });
+        state.submissions = [];
+        syncCategoryDatalist();
+        publishAdminStateForHelpers();
+        renderProducts();
+        renderSubmissions();
+        return Promise.resolve();
       }
-    }
-
-    var READ_IDS_KEY = "bfw_admin_read_ids_v1";
-    var DELETED_IDS_KEY = "bfw_admin_deleted_ids_v1";
-
-    function loadIdSet(key) {
-      try {
-        var arr = JSON.parse(localStorage.getItem(key) || "[]");
-        return Array.isArray(arr) ? arr : [];
-      } catch (e) { return []; }
-    }
-
-    function addIdToSet(key, id) {
-      if (!id) return;
-      var arr = loadIdSet(key);
-      if (arr.indexOf(id) === -1) {
-        arr.unshift(id);
-        try { localStorage.setItem(key, JSON.stringify(arr.slice(0, 600))); } catch (e) {}
-      }
-    }
-
-    function removeIdFromSet(key, id) {
-      if (!id) return;
-      var arr = loadIdSet(key).filter(function (x) { return x !== id; });
-      try { localStorage.setItem(key, JSON.stringify(arr)); } catch (e) {}
-    }
-
-    function saveLocalSubmissions(list) {
-      try {
-        localStorage.setItem(ENQUIRIES_KEY, JSON.stringify(list));
-      } catch (e) { /* ignore */ }
-    }
-
-    /** Fetches live shared notifications from Google Apps Script so clicks/forms from ANY device appear here */
-    function fetchCloudNotifications() {
-      if (!window.BFW_API_READY || !window.BFW_API_READY()) return Promise.resolve();
-      var url = CFG.APPS_SCRIPT_WEB_APP_URL || "";
-      if (!url || typeof fetch !== "function") return Promise.resolve();
-      var endpoint = url + (url.indexOf("?") === -1 ? "?" : "&") + "action=notifications&_t=" + Date.now();
-      return fetch(endpoint, { method: "GET", cache: "no-store" })
-        .then(function (res) { return res.ok ? res.json() : null; })
+      if (syncInFlight) return Promise.resolve();
+      syncInFlight = true;
+      return apiPost({ action: "adminSync" })
         .then(function (data) {
-          if (!data || !data.ok || !Array.isArray(data.submissions)) return;
-          var readIds = loadIdSet(READ_IDS_KEY);
-          var deletedIds = loadIdSet(DELETED_IDS_KEY);
-          var localList = loadLocalSubmissions();
-          var byId = {};
-
-          localList.forEach(function (item) {
-            if (item && item.id && deletedIds.indexOf(item.id) === -1) {
-              byId[item.id] = item;
+          if (!data || !data.ok) {
+            if (data && data.code === "AUTH") {
+              showLogin("Session expired or credentials changed on another device. Please sign in again.", "error");
+              return;
             }
-          });
-
-          data.submissions.forEach(function (row) {
-            var id = String(row.id || "").trim();
-            if (!id || deletedIds.indexOf(id) !== -1) return;
-            var existing = byId[id];
-            var serverStatus = String(row.status || "New").trim() || "New";
-            var isLocallyRead = readIds.indexOf(id) !== -1 || (existing && existing.unread === false);
-            var finalStatus = isLocallyRead && serverStatus === "New" ? (existing && existing.status && existing.status !== "New" ? existing.status : "Read") : serverStatus;
-            byId[id] = {
-              id: id,
-              submittedAt: row.submittedAt || (existing && existing.submittedAt) || new Date().toISOString(),
-              name: row.name || (existing && existing.name) || "Website Visitor",
-              email: row.email || (existing && existing.email) || "Not provided",
-              phone: row.phone || (existing && existing.phone) || "",
-              product: row.product || (existing && existing.product) || "Handmade Requirement",
-              message: row.message || (existing && existing.message) || "",
-              status: finalStatus,
-              unread: finalStatus === "New" && !isLocallyRead,
-              page: row.page || (existing && existing.page) || "website"
-            };
-          });
-
-          var merged = Object.keys(byId).map(function (k) { return byId[k]; });
-          merged.sort(function (a, b) {
-            return String(b.submittedAt || "").localeCompare(String(a.submittedAt || ""));
-          });
-          state.submissions = merged.slice(0, 300);
-          saveLocalSubmissions(state.submissions);
-          renderSubmissions();
+            if (!silent) toast((data && data.error) || "Could not sync with central cloud database.");
+            return;
+          }
+          var cloudProds = Array.isArray(data.products) ? data.products : [];
+          // First-time seed: if central Products sheet is completely empty, upload default catalogue once
+          if (!cloudProds.length && !seededDefaultProductsOnce && Array.isArray(window.BFW_PRODUCTS) && window.BFW_PRODUCTS.length) {
+            seededDefaultProductsOnce = true;
+            return apiPost({ action: "importProducts", products: window.BFW_PRODUCTS }).then(function () {
+              syncInFlight = false;
+              return syncAdminFromCloud(true);
+            });
+          }
+          state.products = cloudProds;
+          syncCategoryDatalist();
+          applyCloudSettings(data.settings || { santaBotEnabled: true });
+          applyCloudSubmissions(data.submissions || []);
+          renderProducts();
         })
-        .catch(function () { /* stay gracefully on local list if offline */ });
+        .catch(function () {
+          if (!silent) toast("Temporary network error while syncing with cloud database.");
+        })
+        .finally(function () {
+          syncInFlight = false;
+        });
     }
 
     var cloudPollTimer = null;
-    function ensureCloudNotificationPoll() {
+    function ensureCloudSyncPoll() {
       if (cloudPollTimer) return;
       cloudPollTimer = setInterval(function () {
         if (!dashView.hidden && !document.hidden) {
-          fetchCloudNotifications();
+          syncAdminFromCloud(true);
         }
-      }, 30000);
+      }, 8000);
+      window.addEventListener("focus", function () {
+        if (!dashView.hidden) syncAdminFromCloud(true);
+      });
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden && !dashView.hidden) syncAdminFromCloud(true);
+      });
     }
 
     function loadAdminData() {
-      state.products = loadLocalProducts();
-      syncCategoryDatalist();
-      // Start fresh (0 fake rows — only real WhatsApp & Contact requirement notifications)
-      state.submissions = loadLocalSubmissions();
-      renderProducts();
-      renderSubmissions();
-      fetchCloudNotifications();
-      ensureCloudNotificationPoll();
+      syncAdminFromCloud(false);
+      ensureCloudSyncPoll();
     }
 
     /* ---------- Render Products (1–3 Images + Editable Offer + Custom Category + Modal) ---------- */
@@ -828,11 +770,15 @@
           var f = quickFile.files && quickFile.files[0];
           if (!f) return;
           fileToDataUrl(f).then(function (dataUrl) {
-            p.image = dataUrl;
-            saveLocalProducts(state.products);
-            renderProducts();
-            if (liveApi) apiPost({ action: "saveProduct", product: p });
-            toast("Updated main image for " + p.name);
+            var updated = Object.assign({}, p, { image: dataUrl });
+            apiPost({ action: "saveProduct", product: updated }).then(function (res) {
+              if (!res || !res.ok) {
+                toast((res && res.error) || "Could not save photo to central cloud.");
+                return;
+              }
+              toast("Synced updated photo for " + p.name + " to all devices.");
+              syncAdminFromCloud(true);
+            });
           });
         });
         var changeImgBtn = SEC.el("label", {
@@ -896,26 +842,31 @@
       };
       if (!product.description) { toast("Please enter a description."); prodForm.description.focus(); return; }
 
-      var idx = editingOriginalId
-        ? state.products.findIndex(function (x) { return x.id === editingOriginalId; })
-        : state.products.findIndex(function (x) { return x.id === product.id; });
-      if (idx >= 0) state.products[idx] = product;
-      else state.products.push(product);
-      saveLocalProducts(state.products);
-      syncCategoryDatalist();
-      resetProductForm();
-      renderProducts();
-      closeProductModal();
-      if (liveApi) apiPost({ action: "saveProduct", product: product });
-      toast("Product saved with " + [product.image, product.image2, product.image3].filter(Boolean).length + " image(s).");
+      var submitBtn = prodForm.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
+      apiPost({ action: "saveProduct", product: product }).then(function (res) {
+        if (!res || !res.ok) {
+          toast((res && res.error) || "Could not save product to central cloud database.");
+          return;
+        }
+        resetProductForm();
+        closeProductModal();
+        toast("Product saved to central database and synced to all devices.");
+        syncAdminFromCloud(true);
+      }).finally(function () {
+        if (submitBtn) submitBtn.disabled = false;
+      });
     });
 
     function removeProduct(id) {
-      state.products = state.products.filter(function (p) { return p.id !== id; });
-      saveLocalProducts(state.products);
-      renderProducts();
-      if (liveApi) apiPost({ action: "deleteProduct", id: id });
-      toast("Product removed.");
+      apiPost({ action: "deleteProduct", id: id }).then(function (res) {
+        if (!res || !res.ok) {
+          toast((res && res.error) || "Could not delete product from central database.");
+          return;
+        }
+        toast("Product removed across all devices.");
+        syncAdminFromCloud(true);
+      });
     }
 
     /* ---------- Render Submissions / WhatsApp Requirement Notifications (Click to Read -> Decreases Counter) ---------- */
@@ -942,11 +893,13 @@
       if (!isUnreadSubmission(s)) return;
       s.unread = false;
       if (s.status === "New") s.status = "Read";
-      addIdToSet(READ_IDS_KEY, s.id);
-      saveLocalSubmissions(state.submissions);
+      publishAdminStateForHelpers();
       renderSubmissions();
-      if (liveApi) apiPost({ action: "updateSubmissionStatus", id: s.id, status: s.status });
-      toast("Notification marked as read (" + state.submissions.filter(isUnreadSubmission).length + " unread remaining).");
+      apiPost({ action: "updateSubmissionStatus", id: s.id, status: s.status }).then(function (res) {
+        if (!res || !res.ok) toast((res && res.error) || "Could not update status in cloud.");
+        else toast("Notification marked as read across all devices.");
+        syncAdminFromCloud(true);
+      });
     }
 
     function renderSubmissions() {
@@ -973,14 +926,16 @@
         );
         sel.addEventListener("click", function (ev) { ev.stopPropagation(); });
         sel.addEventListener("change", function () {
-          s.status = sel.value;
-          s.unread = (sel.value === "New");
-          if (s.unread) removeIdFromSet(READ_IDS_KEY, s.id);
-          else addIdToSet(READ_IDS_KEY, s.id);
-          saveLocalSubmissions(state.submissions);
+          var nextStatus = sel.value;
+          s.status = nextStatus;
+          s.unread = (nextStatus === "New");
+          publishAdminStateForHelpers();
           renderSubmissions();
-          if (liveApi) apiPost({ action: "updateSubmissionStatus", id: s.id, status: sel.value });
-          toast("Notification status updated to " + sel.value + ".");
+          apiPost({ action: "updateSubmissionStatus", id: s.id, status: nextStatus }).then(function (res) {
+            if (!res || !res.ok) toast((res && res.error) || "Could not update status in cloud.");
+            else toast("Notification status updated to " + nextStatus + " across all devices.");
+            syncAdminFromCloud(true);
+          });
         });
 
         var tr = SEC.el("tr", {
@@ -1021,11 +976,14 @@
                 text: "Delete",
                 onclick: function (ev) {
                   ev.stopPropagation();
-                  addIdToSet(DELETED_IDS_KEY, s.id);
-                  state.submissions = state.submissions.filter(function (x) { return x.id !== s.id; });
-                  saveLocalSubmissions(state.submissions);
-                  renderSubmissions();
-                  toast("Notification removed.");
+                  apiPost({ action: "deleteSubmission", id: s.id }).then(function (res) {
+                    if (!res || !res.ok) {
+                      toast((res && res.error) || "Could not delete notification from cloud.");
+                      return;
+                    }
+                    toast("Notification removed across all devices.");
+                    syncAdminFromCloud(true);
+                  });
                 }
               })
             ])
@@ -1036,27 +994,23 @@
       subTbody.replaceChildren.apply(subTbody, rows);
     }
 
-    document.getElementById("refresh-submissions-btn").addEventListener("click", loadAdminData);
+    document.getElementById("refresh-submissions-btn").addEventListener("click", function () { syncAdminFromCloud(false); });
     if (clearSubsBtn) {
       clearSubsBtn.addEventListener("click", function () {
-        state.submissions.forEach(function (s) { if (s && s.id) addIdToSet(DELETED_IDS_KEY, s.id); });
-        state.submissions = [];
-        saveLocalSubmissions([]);
-        renderSubmissions();
-        toast("All notifications cleared — fresh start.");
+        apiPost({ action: "clearSubmissions" }).then(function (res) {
+          if (!res || !res.ok) {
+            toast((res && res.error) || "Could not clear notifications in cloud.");
+            return;
+          }
+          toast("All notifications cleared across all devices.");
+          syncAdminFromCloud(true);
+        });
       });
     }
 
-    // Live sync across tabs when a visitor clicks a WhatsApp requirement on index.html / shop.html / about.html / contact.html
-    window.addEventListener("storage", function (e) {
-      if (e.key === ENQUIRIES_KEY) {
-        state.submissions = loadLocalSubmissions();
-        renderSubmissions();
-      }
-    });
+    // Also refresh immediately if another tab on the same browser records a click
     window.addEventListener("bfw:notifications-updated", function () {
-      state.submissions = loadLocalSubmissions();
-      renderSubmissions();
+      if (!dashView.hidden) syncAdminFromCloud(true);
     });
 
     /* ---------- Safe CSV Exports ---------- */
@@ -1082,7 +1036,7 @@
         state.submissions.map(function (s) { return [s.id, s.submittedAt, s.name, s.email, s.phone, s.product, s.status, s.message]; }));
     });
 
-    /* ---------- 3. Change Admin Name & Password (ALWAYS Requires Current/Old Password + Re-Login) ---------- */
+    /* ---------- 3. Change Admin Name & Password (Verified Against Central Cloud Old Password + Synced Globally) ---------- */
     document.getElementById("password-form").addEventListener("submit", function (e) {
       e.preventDefault();
       var form = e.currentTarget;
@@ -1090,59 +1044,69 @@
       if (submitBtn) submitBtn.disabled = true;
       showBoxLoading(pwdChangeStatus);
 
+      var curPwd = form.currentPassword ? form.currentPassword.value : "";
+      var nextName = form.newAdminId ? form.newAdminId.value.trim() : "";
       var nextPwdPlain = form.newPassword ? form.newPassword.value : "";
-      auth.changeCredentials({
-        currentPassword: form.currentPassword ? form.currentPassword.value : "",
-        newAdminName: form.newAdminId ? form.newAdminId.value : "",
-        newPassword: nextPwdPlain,
-        confirmPassword: form.confirmNewPassword ? form.confirmNewPassword.value : "",
-        csrfToken: auth.getCsrfToken()
-      }).then(function (res) {
-        if (!res.ok) {
-          showBoxStatus(pwdChangeStatus, "error", res.error);
+      var confirmPwd = form.confirmNewPassword ? form.confirmNewPassword.value : "";
+
+      var nameV = AUTH_LIB.validateAdminName(nextName);
+      if (!nameV.ok) { showBoxStatus(pwdChangeStatus, "error", nameV.error); if (submitBtn) submitBtn.disabled = false; return; }
+      var pwdV = AUTH_LIB.validatePasswordStrength(nextPwdPlain);
+      if (!pwdV.ok) { showBoxStatus(pwdChangeStatus, "error", pwdV.error); if (submitBtn) submitBtn.disabled = false; return; }
+      if (nextPwdPlain !== confirmPwd) { showBoxStatus(pwdChangeStatus, "error", "New password and confirmation do not match."); if (submitBtn) submitBtn.disabled = false; return; }
+
+      var live = refreshApiStatus();
+      var changePromise = live
+        ? apiPost({
+            action: "changePassword",
+            currentPassword: curPwd,
+            newAdminName: nameV.value,
+            newPassword: nextPwdPlain
+          })
+        : auth.changeCredentials({
+            currentPassword: curPwd,
+            newAdminName: nameV.value,
+            newPassword: nextPwdPlain,
+            confirmPassword: confirmPwd,
+            csrfToken: auth.getCsrfToken()
+          });
+
+      changePromise.then(function (res) {
+        if (!res || !res.ok) {
+          showBoxStatus(pwdChangeStatus, "error", (res && res.error) || "Could not update credentials.");
           return;
         }
         form.reset();
-        return sendPasswordChangedEmail(res.registeredEmail, "Admin Name & Password Changed", res.adminName, nextPwdPlain).then(function (mailRes) {
-          var doneMsg = (mailRes && mailRes.ok)
-            ? "Admin Name & Password updated and sent to your registered email. Please sign in again."
-            : "Admin Name & Password updated. Please sign in again.";
-          showBoxStatus(pwdChangeStatus, "success", doneMsg);
-          toast("Admin Name & Password updated!");
-          setTimeout(function () {
-            showLogin(doneMsg, "success");
-          }, 700);
-        });
+        var doneMsg = res.message || "Admin Name & Password updated and sent to your registered email. Please sign in again.";
+        showBoxStatus(pwdChangeStatus, "success", doneMsg);
+        toast("Admin Name & Password updated!");
+        setTimeout(function () {
+          showLogin(doneMsg, "success");
+        }, 700);
       }).finally(function () {
         if (submitBtn) submitBtn.disabled = false;
       });
     });
 
-    /* ---------- Santa AI Chatbot ON / OFF Admin Control ---------- */
-    var SANTA_BOT_KEY = "bfw_santa_bot_enabled";
+    /* ---------- Santa AI Chatbot ON / OFF Admin Control (Saved in Central Cloud DB for All Devices) ---------- */
     var santaToggle = document.getElementById("santa-bot-toggle");
     var santaStateLabel = document.getElementById("santa-bot-state-label");
-
-    function syncSantaToggleUI() {
-      var enabled = localStorage.getItem(SANTA_BOT_KEY) !== "false";
-      if (santaToggle) santaToggle.checked = enabled;
-      if (santaStateLabel) santaStateLabel.textContent = enabled ? "ON" : "OFF";
-    }
-    syncSantaToggleUI();
 
     if (santaToggle) {
       santaToggle.addEventListener("change", function () {
         var enabled = Boolean(santaToggle.checked);
-        localStorage.setItem(SANTA_BOT_KEY, enabled ? "true" : "false");
         if (santaStateLabel) santaStateLabel.textContent = enabled ? "ON" : "OFF";
-        window.dispatchEvent(new CustomEvent("bfw:santa-toggle", { detail: { enabled: enabled } }));
-        toast("Santa AI Chatbot turned " + (enabled ? "ON" : "OFF") + ".");
+        apiPost({ action: "saveSettings", settings: { santaBotEnabled: enabled } }).then(function (res) {
+          if (!res || !res.ok) {
+            toast((res && res.error) || "Could not sync Santa AI Chatbot setting to cloud.");
+            syncAdminFromCloud(true);
+            return;
+          }
+          window.dispatchEvent(new CustomEvent("bfw:santa-toggle", { detail: { enabled: enabled } }));
+          toast("Santa AI Chatbot turned " + (enabled ? "ON" : "OFF") + " across all devices.");
+        });
       });
     }
-
-    window.addEventListener("storage", function (e) {
-      if (e.key === SANTA_BOT_KEY) syncSantaToggleUI();
-    });
 
     /* ---------- Auto-Stop Side Video When Screen Size Decreases & Play When Increased ---------- */
     var sideVideos = Array.prototype.slice.call(document.querySelectorAll(".auth-split__video"));
@@ -1162,29 +1126,34 @@
     }
     window.addEventListener("resize", syncSideVideoByScreenSize, { passive: true });
 
-    /* ---------- Application Start Flow: Setup (Once Only) -> Admin Login -> Admin Dashboard ---------- */
+    /* ---------- Application Start Flow: Central Cloud Setup Status -> Admin Login -> Admin Dashboard ---------- */
     auth.wipeLegacyPlaintext();
-    if (auth.isSetupCompleted()) {
-      removeSetupViewPermanently();
-      auth.getCurrentSession().then(function (session) {
-        if (session) {
-          showDashboard();
-        } else {
-          showLogin();
-        }
-        syncSideVideoByScreenSize();
-      });
-    } else {
+    liveApi = refreshApiStatus();
+    if (liveApi) {
       checkServerSetupStatus().then(function (alreadyConfiguredOnServer) {
         if (alreadyConfiguredOnServer) {
           serverSetupCompleted = true;
           removeSetupViewPermanently();
-          showLogin();
+          if (state.token) {
+            showDashboard();
+          } else {
+            showLogin();
+          }
         } else {
           showSetupView();
         }
         syncSideVideoByScreenSize();
       });
+    } else if (auth.isSetupCompleted()) {
+      removeSetupViewPermanently();
+      auth.getCurrentSession().then(function (session) {
+        if (session) showDashboard();
+        else showLogin();
+        syncSideVideoByScreenSize();
+      });
+    } else {
+      showSetupView();
+      syncSideVideoByScreenSize();
     }
   });
 })();

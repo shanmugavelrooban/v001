@@ -35,17 +35,26 @@
     sleepy: "#818cf8"
   };
 
-  /* ---------------- 1. Notification Storage Helpers ---------------- */
+  /* ---------------- 1. Live Cloud Notification State Helpers ---------------- */
   function readNotifications() {
-    try {
-      const raw = JSON.parse(localStorage.getItem(ENQUIRIES_KEY) || "[]");
-      return Array.isArray(raw) ? raw : [];
-    } catch (_) { return []; }
+    if (window.BFW_ADMIN_STATE && Array.isArray(window.BFW_ADMIN_STATE.submissions)) {
+      return window.BFW_ADMIN_STATE.submissions;
+    }
+    return [];
   }
 
   function saveNotifications(list) {
     try {
-      localStorage.setItem(ENQUIRIES_KEY, JSON.stringify(list));
+      if (window.BFW_ADMIN_STATE) window.BFW_ADMIN_STATE.submissions = list;
+      const token = sessionStorage.getItem("bfw_admin_jws") || "";
+      if (window.BFW_CLOUD && token) {
+        list.forEach((item) => {
+          if (item && item.id && item._syncRead) {
+            delete item._syncRead;
+            window.BFW_CLOUD.post({ action: "updateSubmissionStatus", token, id: item.id, status: item.status || "Read" }).catch(() => {});
+          }
+        });
+      }
       window.dispatchEvent(new CustomEvent("bfw:notifications-updated"));
     } catch (_) {}
   }
@@ -63,6 +72,7 @@
     let changed = false;
     list.forEach((item) => {
       if (item && item.id === id && isUnread(item)) {
+        item._syncRead = true;
         item.unread = false;
         if (item.status === "New") item.status = "Read";
         changed = true;
@@ -78,6 +88,7 @@
     let count = 0;
     list.forEach((item) => {
       if (isUnread(item)) {
+        item._syncRead = true;
         item.unread = false;
         if (item.status === "New") item.status = "Read";
         count += 1;

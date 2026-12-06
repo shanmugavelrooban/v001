@@ -86,8 +86,8 @@
       t = setTimeout(function () { state.q = SEC.cleanText(search.value, 60); render(); }, 120);
     });
 
-    function loadAndRenderShop() {
-      window.BFW.loadProducts().then(function (list) {
+    function loadAndRenderShop(forceFresh) {
+      window.BFW.loadProducts(forceFresh).then(function (list) {
         all = list;
         var chipsWrap = document.querySelector(".chips");
         if (chipsWrap) {
@@ -116,9 +116,9 @@
       });
     }
 
-    loadAndRenderShop();
-    window.addEventListener("storage", function (e) {
-      if (e.key === "bfw_admin_products") loadAndRenderShop();
+    loadAndRenderShop(true);
+    window.addEventListener("bfw:cloud-sync", function () {
+      loadAndRenderShop(false);
     });
     window.addEventListener("bfw:langchange", function () {
       render();

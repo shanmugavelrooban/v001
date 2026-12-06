@@ -52,7 +52,7 @@ var CONFIG = {
   RATE_LIMIT_PER_EMAIL: 3,        // submissions per e-mail per window
   RATE_LIMIT_GLOBAL: 40,          // submissions overall per window
   MIN_FILL_MS: 3000,              // humans need > 3 s to fill the form
-  MAX_BODY_BYTES: 20000,
+  MAX_BODY_BYTES: 250000,
   MAX_URLS_IN_MESSAGE: 3,
 
   LIMITS: { name: 80, email: 254, phone: 20, message: 2000, product: 80 },
@@ -61,7 +61,7 @@ var CONFIG = {
 };
 
 var SUBMISSION_HEADERS = ['ID', 'Submitted At', 'Name', 'Email', 'Phone', 'Message', 'Product', 'Status', 'Page'];
-var PRODUCT_HEADERS = ['ID', 'Name', 'Category', 'Description', 'Image', 'Price', 'Badge', 'Visible', 'Sort Order', 'Updated At'];
+var PRODUCT_HEADERS = ['ID', 'Name', 'Category', 'Description', 'Image', 'Price', 'Badge', 'Visible', 'Sort Order', 'Updated At', 'Category Label', 'Offer', 'Image 2', 'Image 3', 'Featured'];
 var ADMIN_HEADERS = ['Admin ID', 'Admin Name', 'Password Hash', 'Registered Email', 'Setup Completed', 'Failed Login Attempts', 'Lockout Until', 'Password Updated At', 'Created At', 'Last Login At'];
 var AUDIT_HEADERS = ['Time', 'Event', 'Detail'];
 
@@ -123,7 +123,17 @@ function doGet(e) {
   try {
     ensureSetup_();
     var action = (e && e.parameter && e.parameter.action) || 'health';
-    if (action === 'products') return json_({ ok: true, products: getPublicProducts_() });
+    if (action === 'sync') {
+      return json_({
+        ok: true,
+        setupCompleted: handleSetupStatus_().setupCompleted,
+        settings: getSiteSettings_(),
+        products: getPublicProducts_(),
+        updatedAt: getDataVersion_()
+      });
+    }
+    if (action === 'products') return json_({ ok: true, products: getPublicProducts_(), updatedAt: getDataVersion_() });
+    if (action === 'settings') return json_({ ok: true, settings: getSiteSettings_(), updatedAt: getDataVersion_() });
     if (action === 'notifications') return json_(listSubmissions_());
     if (action === 'setupStatus') return json_(handleSetupStatus_());
     return json_({ ok: true, service: CONFIG.BRAND_NAME, version: CONFIG.VERSION });
@@ -152,11 +162,14 @@ function doPost(e) {
       case 'resetPassword':          return json_(handleResetPassword_(data));
       case 'passwordChangedAlert':   return json_(handlePasswordChangedAlert_(data));
       case 'login':                  return json_(handleLogin_(data));
-      case 'verify':                 requireAdmin_(data); return json_({ ok: true });
+      case 'verify':                 requireAdmin_(data); return json_({ ok: true, adminName: PropertiesService.getScriptProperties().getProperty('ADMIN_NAME') || 'Admin', registeredEmail: getAdminEmail_() || '' });
+      case 'adminSync':              requireAdmin_(data); return json_(handleAdminSync_());
+      case 'saveSettings':           requireAdmin_(data); return json_(saveSettings_(data));
       case 'listSubmissions':        requireAdmin_(data); return json_(listSubmissions_());
       case 'updateSubmissionStatus': requireAdmin_(data); return json_(updateSubmissionStatus_(data));
       case 'deleteSubmission':       requireAdmin_(data); return json_(deleteSubmission_(data));
-      case 'listProducts':           requireAdmin_(data); return json_({ ok: true, products: readProducts_(true) });
+      case 'clearSubmissions':       requireAdmin_(data); return json_(clearSubmissions_());
+      case 'listProducts':           requireAdmin_(data); return json_({ ok: true, products: readProducts_(true), updatedAt: getDataVersion_() });
       case 'saveProduct':            requireAdmin_(data); return json_(saveProduct_(data));
       case 'deleteProduct':          requireAdmin_(data); return json_(deleteProduct_(data));
       case 'importProducts':         requireAdmin_(data); return json_(importProducts_(data));
@@ -216,6 +229,7 @@ function handleContact_(data) {
     var sheet = getSheet_(CONFIG.SUBMISSIONS_SHEET, SUBMISSION_HEADERS);
     sheet.appendRow([id, now, safeCell_(c.name), safeCell_(c.email || '—'), safeCell_(c.phone),
                      safeCell_(c.message), safeCell_(c.product), 'New', safeCell_(c.page)]);
+    bumpDataVersion_();
   });
 
   // 5. Auto-send Gmail notification to Admin (+ optional auto-reply if visitor entered email).
@@ -252,6 +266,7 @@ function handleRecordContactClick_(data) {
   withLock_(function () {
     var sheet = getSheet_(CONFIG.SUBMISSIONS_SHEET, SUBMISSION_HEADERS);
     sheet.appendRow([id, now, safeCell_(name), safeCell_(email), safeCell_(phone), safeCell_(message), safeCell_(product), 'New', safeCell_(page)]);
+    bumpDataVersion_();
   });
   return { ok: true, id: id };
 }
@@ -287,6 +302,9 @@ function handleForgotPassword_(data) {
 
   var adminName = cleanText_(data.adminName || data.adminId, 80) || props.getProperty('ADMIN_NAME') || 'Admin';
   var updatedPwd = cleanText_(data.updatedPassword || data.currentPassword || data.adminPassword, 200);
+  if (!syncCreds && !updatedPwd) {
+    updatedPwd = decryptAdminSecret_(props.getProperty('ADMIN_RECOVERY_CT'));
+  }
   var regEmail = cleanText_(data.registeredEmail || data.email, 120).toLowerCase();
   var eventType = cleanText_(data.eventType, 80) || (syncCreds ? 'Admin Name & Password Updated' : 'Admin Password Recovery');
   var alertMsg = cleanText_(data.alertMessage, 300) || (
@@ -445,40 +463,44 @@ function handleSetupStatus_() {
 }
 
 function handleSetupAdmin_(data) {
-  var props = PropertiesService.getScriptProperties();
-  if (props.getProperty('ADMIN_SETUP_COMPLETED') === 'true' || props.getProperty('ADMIN_PASSWORD_HASH')) {
-    audit_('SETUP_BLOCKED_ALREADY_DONE', '');
-    throw clientError_('Initial admin setup has already been completed.', 'ALREADY_CONFIGURED');
-  }
-  var adminName = cleanText_(data.adminName, 80);
-  var email = cleanText_(data.registeredEmail, 120).toLowerCase();
-  var password = String(data.password || '');
-  if (!adminName || adminName.length < 3) throw clientError_('Admin name must be at least 3 characters.', 'VALIDATION');
-  if (!email || !isValidEmail_(email)) throw clientError_('A valid registered admin email is required.', 'VALIDATION');
-  validatePasswordStrength_(password);
+  return withLock_(function () {
+    var props = PropertiesService.getScriptProperties();
+    if (props.getProperty('ADMIN_SETUP_COMPLETED') === 'true' || props.getProperty('ADMIN_PASSWORD_HASH')) {
+      audit_('SETUP_BLOCKED_ALREADY_DONE', '');
+      throw clientError_('Initial admin setup has already been completed.', 'ALREADY_CONFIGURED');
+    }
+    var adminName = cleanText_(data.adminName, 80);
+    var email = cleanText_(data.registeredEmail, 120).toLowerCase();
+    var password = String(data.password || '');
+    if (!adminName || adminName.length < 3) throw clientError_('Admin name must be at least 3 characters.', 'VALIDATION');
+    if (!email || !isValidEmail_(email)) throw clientError_('A valid registered admin email is required.', 'VALIDATION');
+    validatePasswordStrength_(password);
 
-  var adminId = Utilities.getUuid();
-  var nowIso = new Date().toISOString();
-  storePassword_(password);
-  props.setProperties({
-    ADMIN_ID: adminId,
-    ADMIN_NAME: adminName,
-    ADMIN_EMAIL: email,
-    ADMIN_SETUP_COMPLETED: 'true'
+    var adminId = Utilities.getUuid();
+    var nowIso = new Date().toISOString();
+    storePassword_(password);
+    props.setProperties({
+      ADMIN_ID: adminId,
+      ADMIN_NAME: adminName,
+      ADMIN_EMAIL: email,
+      ADMIN_SETUP_COMPLETED: 'true'
+    });
+    syncAdminSheetRecord_({
+      adminId: adminId,
+      adminName: adminName,
+      registeredEmail: email,
+      setupCompleted: true,
+      failedLoginAttempts: 0,
+      lockoutUntil: '',
+      passwordUpdatedAt: nowIso,
+      createdAt: nowIso,
+      lastLoginAt: ''
+    });
+    bumpDataVersion_();
+    audit_('ADMIN_SETUP_COMPLETED', adminName);
+    try { sendPasswordChangedNotice_(email, 'Initial Admin Account Setup', adminName, password); } catch (mailErr) { console.warn('Setup email skipped: ' + mailErr); }
+    return { ok: true, adminName: adminName, registeredEmail: email, message: 'Initial admin setup completed. Please log in.' };
   });
-  syncAdminSheetRecord_({
-    adminId: adminId,
-    adminName: adminName,
-    registeredEmail: email,
-    setupCompleted: true,
-    failedLoginAttempts: 0,
-    lockoutUntil: '',
-    passwordUpdatedAt: nowIso,
-    createdAt: nowIso,
-    lastLoginAt: ''
-  });
-  audit_('ADMIN_SETUP_COMPLETED', adminName);
-  return { ok: true, message: 'Initial admin setup completed. Please log in.' };
 }
 
 function validatePasswordStrength_(pwd) {
@@ -684,10 +706,53 @@ function hashPassword_(password, salt) {
   }
   return h;
 }
+function encryptAdminSecret_(plain) {
+  try {
+    var secret = PropertiesService.getScriptProperties().getProperty('JWT_SECRET') || '';
+    if (!secret || !plain) return '';
+    var nonce = randomSecret_().slice(0, 24);
+    var pBytes = Utilities.newBlob(String(plain)).getBytes();
+    var out = [];
+    var block = 0;
+    while (out.length < pBytes.length) {
+      var mask = Utilities.computeHmacSha256Signature(nonce + ':' + block, secret);
+      for (var i = 0; i < mask.length && out.length < pBytes.length; i++) {
+        out.push(((pBytes[out.length] & 0xff) ^ (mask[i] & 0xff)) & 0xff);
+      }
+      block++;
+    }
+    return nonce + '.' + Utilities.base64EncodeWebSafe(out).replace(/=+$/, '');
+  } catch (e) { return ''; }
+}
+function decryptAdminSecret_(packed) {
+  try {
+    var secret = PropertiesService.getScriptProperties().getProperty('JWT_SECRET') || '';
+    if (!secret || !packed || String(packed).indexOf('.') === -1) return '';
+    var parts = String(packed).split('.');
+    var nonce = parts[0];
+    var b64 = parts[1];
+    var pad = b64.length % 4 ? '===='.slice(b64.length % 4) : '';
+    var cBytes = Utilities.base64DecodeWebSafe(b64 + pad);
+    var out = [];
+    var block = 0;
+    while (out.length < cBytes.length) {
+      var mask = Utilities.computeHmacSha256Signature(nonce + ':' + block, secret);
+      for (var i = 0; i < mask.length && out.length < cBytes.length; i++) {
+        out.push(((cBytes[out.length] & 0xff) ^ (mask[i] & 0xff)) & 0xff);
+      }
+      block++;
+    }
+    return Utilities.newBlob(out).getDataAsString();
+  } catch (e) { return ''; }
+}
 function storePassword_(plain) {
   var props = PropertiesService.getScriptProperties();
   var salt = randomSecret_();
-  props.setProperties({ ADMIN_PASSWORD_SALT: salt, ADMIN_PASSWORD_HASH: hashPassword_(plain, salt) });
+  props.setProperties({
+    ADMIN_PASSWORD_SALT: salt,
+    ADMIN_PASSWORD_HASH: hashPassword_(plain, salt),
+    ADMIN_RECOVERY_CT: encryptAdminSecret_(plain)
+  });
 }
 function checkPassword_(password) {
   var props = PropertiesService.getScriptProperties();
@@ -696,22 +761,28 @@ function checkPassword_(password) {
   return safeEqual_(hashPassword_(password, salt), hash);
 }
 function changePassword_(data) {
-  if (!checkPassword_(String(data.currentPassword || ''))) {
-    audit_('PASSWORD_CHANGE_FAILED', 'bad_old_password');
-    throw clientError_('Current password is incorrect.', 'AUTH');
-  }
-  var next = String(data.newPassword || '');
-  validatePasswordStrength_(next);
-  var nextName = cleanText_(data.newAdminName, 80);
-  if (nextName && nextName.length >= 3) {
-    PropertiesService.getScriptProperties().setProperty('ADMIN_NAME', nextName);
-  }
-  storePassword_(next);
-  logoutAll_();
-  syncAdminSheetRecord_({ adminName: nextName || undefined, passwordUpdatedAt: new Date().toISOString() });
-  audit_('PASSWORD_CHANGED', nextName || '');
-  sendPasswordChangedNotice_(getAdminEmail_(), 'Admin Name & Password Changed');
-  return { ok: true, message: 'Password changed. Please log in again.' };
+  return withLock_(function () {
+    if (!checkPassword_(String(data.currentPassword || ''))) {
+      audit_('PASSWORD_CHANGE_FAILED', 'bad_old_password');
+      throw clientError_('Current password is incorrect.', 'AUTH');
+    }
+    var next = String(data.newPassword || '');
+    validatePasswordStrength_(next);
+    var props = PropertiesService.getScriptProperties();
+    var nextName = cleanText_(data.newAdminName, 80);
+    if (nextName && nextName.length >= 3) {
+      props.setProperty('ADMIN_NAME', nextName);
+    }
+    var activeName = nextName || props.getProperty('ADMIN_NAME') || 'Admin';
+    storePassword_(next);
+    logoutAll_();
+    syncAdminSheetRecord_({ adminName: activeName, passwordUpdatedAt: new Date().toISOString() });
+    bumpDataVersion_();
+    audit_('PASSWORD_CHANGED', activeName);
+    var toEmail = getAdminEmail_();
+    try { sendPasswordChangedNotice_(toEmail, 'Admin Name & Password Changed', activeName, next); } catch (mailErr) { console.warn('Password changed email skipped: ' + mailErr); }
+    return { ok: true, adminName: activeName, registeredEmail: toEmail, message: 'Admin Name & Password updated and sent to your registered email. Please log in again.' };
+  });
 }
 function logoutAll_() {
   var props = PropertiesService.getScriptProperties();
@@ -724,6 +795,46 @@ function getTokenVersion_() {
 }
 function randomSecret_() {
   return (Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+}
+
+/* ============================ CENTRAL SYNC & SETTINGS ============== */
+
+function getDataVersion_() {
+  return PropertiesService.getScriptProperties().getProperty('DATA_VERSION') || new Date().toISOString();
+}
+function bumpDataVersion_() {
+  var v = new Date().toISOString();
+  PropertiesService.getScriptProperties().setProperty('DATA_VERSION', v);
+  return v;
+}
+function getSiteSettings_() {
+  var props = PropertiesService.getScriptProperties();
+  var santa = props.getProperty('SETTING_SANTA_BOT_ENABLED');
+  return {
+    santaBotEnabled: santa === null ? true : santa !== 'false'
+  };
+}
+function saveSettings_(data) {
+  return withLock_(function () {
+    var props = PropertiesService.getScriptProperties();
+    var incoming = (data && data.settings && typeof data.settings === 'object') ? data.settings : data;
+    if (incoming && incoming.santaBotEnabled !== undefined) {
+      var enabled = incoming.santaBotEnabled === true || String(incoming.santaBotEnabled) === 'true';
+      props.setProperty('SETTING_SANTA_BOT_ENABLED', enabled ? 'true' : 'false');
+    }
+    var updatedAt = bumpDataVersion_();
+    audit_('SETTINGS_UPDATED', JSON.stringify(getSiteSettings_()));
+    return { ok: true, settings: getSiteSettings_(), updatedAt: updatedAt };
+  });
+}
+function handleAdminSync_() {
+  return {
+    ok: true,
+    products: readProducts_(true),
+    submissions: listSubmissions_().submissions,
+    settings: getSiteSettings_(),
+    updatedAt: getDataVersion_()
+  };
 }
 
 /* ============================ ADMIN: SUBMISSIONS =================== */
@@ -758,7 +869,8 @@ function updateSubmissionStatus_(data) {
     var row = findRowById_(sheet, data.id);
     if (row < 0) throw clientError_('Submission not found.', 'NOT_FOUND');
     sheet.getRange(row, 8).setValue(data.status);
-    return { ok: true };
+    bumpDataVersion_();
+    return { ok: true, updatedAt: getDataVersion_() };
   });
 }
 
@@ -768,8 +880,23 @@ function deleteSubmission_(data) {
     var row = findRowById_(sheet, data.id);
     if (row < 0) throw clientError_('Submission not found.', 'NOT_FOUND');
     sheet.deleteRow(row);
+    bumpDataVersion_();
     audit_('SUBMISSION_DELETED', data.id);
-    return { ok: true };
+    return { ok: true, updatedAt: getDataVersion_() };
+  });
+}
+
+function clearSubmissions_() {
+  return withLock_(function () {
+    var sheet = getSheet_(CONFIG.SUBMISSIONS_SHEET, SUBMISSION_HEADERS);
+    var last = sheet.getLastRow();
+    if (last >= 2) {
+      if (typeof sheet.deleteRows === 'function') sheet.deleteRows(2, last - 1);
+      else for (var r = last; r >= 2; r--) sheet.deleteRow(r);
+    }
+    bumpDataVersion_();
+    audit_('SUBMISSIONS_CLEARED', String(Math.max(0, last - 1)));
+    return { ok: true, cleared: Math.max(0, last - 1), updatedAt: getDataVersion_() };
   });
 }
 
@@ -781,9 +908,22 @@ function readProducts_(includeHidden) {
   if (last < 2) return [];
   var values = sheet.getRange(2, 1, last - 1, PRODUCT_HEADERS.length).getValues();
   return values.filter(function (r) { return r[0]; }).map(function (r) {
-    return { id: String(r[0]), name: String(r[1]), category: String(r[2]), description: String(r[3]),
-             image: String(r[4]), price: String(r[5]), badge: String(r[6]),
-             visible: r[7] === true || String(r[7]).toUpperCase() === 'TRUE', sortOrder: Number(r[8]) || 0 };
+    return {
+      id: String(r[0]),
+      name: String(r[1]),
+      category: String(r[2]),
+      description: String(r[3]),
+      image: String(r[4]),
+      price: String(r[5]),
+      badge: String(r[6]),
+      visible: r[7] === true || String(r[7]).toUpperCase() === 'TRUE' || r[7] === '',
+      sortOrder: Number(r[8]) || 0,
+      categoryLabel: String(r[10] || ''),
+      offer: String(r[11] || ''),
+      image2: String(r[12] || ''),
+      image3: String(r[13] || ''),
+      featured: r[14] === '' || r[14] === undefined ? true : (r[14] === true || String(r[14]).toUpperCase() === 'TRUE')
+    };
   }).filter(function (p) { return includeHidden || p.visible; })
     .sort(function (a, b) { return a.sortOrder - b.sortOrder; });
 }
@@ -793,8 +933,16 @@ function getPublicProducts_() {
   var hit = cache.get('public_products');
   if (hit) return JSON.parse(hit);
   var list = readProducts_(false);
-  try { cache.put('public_products', JSON.stringify(list), 300); } catch (e) { /* >100KB: skip cache */ }
+  try { cache.put('public_products', JSON.stringify(list), 60); } catch (e) { /* >100KB: skip cache */ }
   return list;
+}
+
+function isSafeProductImage_(img) {
+  if (!img) return false;
+  if (img.indexOf('..') !== -1) return false;
+  if (/^(assets\/[A-Za-z0-9_\-\/]+\.(jpe?g|png|webp|avif)|https:\/\/[A-Za-z0-9.\-]+\/[^\s"'<>`]*)$/.test(img)) return true;
+  if (/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+\/=]+$/.test(img) && img.length <= 48000) return true;
+  return false;
 }
 
 function validateProduct_(p) {
@@ -802,30 +950,40 @@ function validateProduct_(p) {
   var errors = [];
   var name = cleanText_(p.name, 80);
   var id = cleanText_(p.id, 60).toLowerCase() || slug_(name);
-  var category = cleanText_(p.category, 20).toLowerCase();
+  var category = cleanText_(p.category, 40).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'floral';
+  var categoryLabel = cleanText_(p.categoryLabel, 40);
   var description = cleanText_(p.description, 500, true);
-  var image = cleanText_(p.image, 500);
+  var image = String(p.image || '').trim().slice(0, 48000);
+  var image2 = String(p.image2 || '').trim().slice(0, 48000);
+  var image3 = String(p.image3 || '').trim().slice(0, 48000);
   var price = cleanText_(p.price, 20);
+  var offer = cleanText_(p.offer, 40);
   var badge = cleanText_(p.badge, 24);
   var sortOrder = Math.max(0, Math.min(9999, parseInt(p.sortOrder, 10) || 0));
 
   if (!/^[a-z0-9][a-z0-9\-]{0,59}$/.test(id)) errors.push('Invalid product ID.');
   if (name.length < 2) errors.push('Product name is required.');
-  if (/[<>]/.test(name + description + badge + price)) errors.push('The characters < and > are not allowed.');
-  if (CONFIG.PRODUCT_CATEGORIES.indexOf(category) === -1) errors.push('Invalid category.');
-  // Only local asset paths or https images — blocks javascript:, data:, etc.
-  if (!/^(assets\/[A-Za-z0-9_\-\/]+\.(jpe?g|png|webp|avif)|https:\/\/[A-Za-z0-9.\-]+\/[^\s"'<>`]*)$/.test(image) || image.indexOf('..') !== -1) {
-    errors.push('Image must be a path like assets/images/products/name.jpg or an https:// URL.');
+  if (/[<>]/.test(name + description + badge + price + offer + categoryLabel)) errors.push('The characters < and > are not allowed.');
+  if (!/^[a-z0-9][a-z0-9\-]{0,39}$/.test(category)) errors.push('Invalid category.');
+  if (!isSafeProductImage_(image)) {
+    errors.push('Image must be a path like assets/images/products/name.jpg, an https:// URL, or a compact PNG/JPG image.');
   }
+  if (image2 && !isSafeProductImage_(image2)) errors.push('Image 2 is invalid.');
+  if (image3 && !isSafeProductImage_(image3)) errors.push('Image 3 is invalid.');
   if (price && !/^[₹$€£A-Za-z0-9 .,\-\/]{1,20}$/.test(price)) errors.push('Invalid price text.');
   return { ok: errors.length === 0, errors: errors, clean: {
-    id: id, name: name, category: category, description: description, image: image,
-    price: price, badge: badge, visible: p.visible !== false && p.visible !== 'false', sortOrder: sortOrder } };
+    id: id, name: name, category: category, categoryLabel: categoryLabel, description: description,
+    image: image, image2: image2, image3: image3, price: price, offer: offer, badge: badge,
+    visible: p.visible !== false && p.visible !== 'false',
+    featured: p.featured !== false && p.featured !== 'false',
+    sortOrder: sortOrder } };
 }
 
 function productRow_(c) {
   return [c.id, safeCell_(c.name), c.category, safeCell_(c.description), safeCell_(c.image),
-          safeCell_(c.price), safeCell_(c.badge), c.visible, c.sortOrder, new Date()];
+          safeCell_(c.price), safeCell_(c.badge), c.visible, c.sortOrder, new Date(),
+          safeCell_(c.categoryLabel || ''), safeCell_(c.offer || ''), safeCell_(c.image2 || ''),
+          safeCell_(c.image3 || ''), c.featured !== false];
 }
 
 function saveProduct_(data) {
@@ -837,8 +995,9 @@ function saveProduct_(data) {
     if (row > 0) sheet.getRange(row, 1, 1, PRODUCT_HEADERS.length).setValues([productRow_(v.clean)]);
     else sheet.appendRow(productRow_(v.clean));
     CacheService.getScriptCache().remove('public_products');
+    bumpDataVersion_();
     audit_(row > 0 ? 'PRODUCT_UPDATED' : 'PRODUCT_CREATED', v.clean.id);
-    return { ok: true, product: v.clean };
+    return { ok: true, product: v.clean, updatedAt: getDataVersion_() };
   });
 }
 
@@ -851,8 +1010,9 @@ function deleteProduct_(data) {
     if (row < 0) throw clientError_('Product not found.', 'NOT_FOUND');
     sheet.deleteRow(row);
     CacheService.getScriptCache().remove('public_products');
+    bumpDataVersion_();
     audit_('PRODUCT_DELETED', id);
-    return { ok: true };
+    return { ok: true, updatedAt: getDataVersion_() };
   });
 }
 
@@ -869,9 +1029,10 @@ function importProducts_(data) {
       sheet.appendRow(productRow_(v.clean)); added++;
     });
     CacheService.getScriptCache().remove('public_products');
+    if (added > 0) bumpDataVersion_();
   });
   audit_('PRODUCTS_IMPORTED', added + ' added');
-  return { ok: true, added: added, skipped: skipped, errors: errors };
+  return { ok: true, added: added, skipped: skipped, errors: errors, updatedAt: getDataVersion_() };
 }
 
 function findProductRow_(sheet, id) {
@@ -1002,6 +1163,8 @@ function getSheet_(name, headers) {
     sheet = ss.insertSheet(name);
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
     sheet.setFrozenRows(1);
+  } else if (sheet.getLastRow() >= 1 && typeof sheet.getLastColumn === 'function' && sheet.getLastColumn() < headers.length) {
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
   }
   return sheet;
 }

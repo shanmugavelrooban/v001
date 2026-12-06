@@ -62,10 +62,38 @@ http.createServer((req, res) => {
   const urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
 
   // Built-in same-origin proxy for Google Apps Script (bypasses browser CORS completely)
+  if (urlPath === "/api/apps-script" && req.method === "GET") {
+    const reqUrl = new URL(req.url, `http://localhost:${PORT}`);
+    const targetUrl = reqUrl.searchParams.get("targetUrl") || "";
+    if (!/^https:\/\/script\.google\.com\//.test(targetUrl)) {
+      res.writeHead(400, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ ok: false, error: "Invalid Apps Script URL" }));
+    }
+    const upstream = new URL(targetUrl);
+    reqUrl.searchParams.forEach((v, k) => {
+      if (k !== "targetUrl") upstream.searchParams.set(k, v);
+    });
+    forwardToAppsScript(upstream.toString(), null, 5, (err, status, body) => {
+      if (err) {
+        res.writeHead(502, { "Content-Type": "application/json" });
+        return res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+      try {
+        const parsedJson = JSON.parse(body);
+        res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+        res.end(JSON.stringify(parsedJson));
+      } catch (_) {
+        res.writeHead(502, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: false, error: "Apps Script returned non-JSON." }));
+      }
+    });
+    return;
+  }
+
   if (req.method === "POST" && urlPath === "/api/apps-script") {
     let raw = "";
     req.setEncoding("utf8");
-    req.on("data", (c) => { if (raw.length < 100000) raw += c; });
+    req.on("data", (c) => { if (raw.length < 2 * 1024 * 1024) raw += c; });
     req.on("end", () => {
       try {
         const { targetUrl, payload } = JSON.parse(raw);

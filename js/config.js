@@ -177,4 +177,83 @@
     var url = resolveActiveUrl();
     return /^https:\/\/script\.google\.com\/(?:a\/macros\/[^\/]+\/)?macros\/s\/[A-Za-z0-9_\-]+\/(?:exec|dev)(?:\?.*)?$/.test(url);
   };
+
+  /**
+   * Central Cloud Database Client (window.BFW_CLOUD)
+   * Uses same-origin /api/apps-script proxy on Vercel & localhost (zero CORS, full JSON)
+   * with automatic fallback to direct Apps Script endpoint.
+   */
+  function canUseSameOriginProxy() {
+    try {
+      var proto = window.location && window.location.protocol;
+      return proto === "http:" || proto === "https:";
+    } catch (_) { return false; }
+  }
+
+  function cloudGet(action, extraParams) {
+    var url = resolveActiveUrl();
+    if (!url || typeof fetch !== "function") return Promise.resolve({ ok: false, offline: true });
+    var qs = new URLSearchParams();
+    qs.set("action", String(action || "sync"));
+    if (extraParams && typeof extraParams === "object") {
+      Object.keys(extraParams).forEach(function (k) {
+        if (extraParams[k] !== undefined && extraParams[k] !== null) qs.set(k, String(extraParams[k]));
+      });
+    }
+    qs.set("_t", String(Date.now()));
+
+    var directUrl = url + (url.indexOf("?") === -1 ? "?" : "&") + qs.toString();
+    var proxyUrl = "/api/apps-script?targetUrl=" + encodeURIComponent(url) + "&" + qs.toString();
+
+    if (canUseSameOriginProxy()) {
+      return fetch(proxyUrl, { method: "GET", cache: "no-store" })
+        .then(function (r) {
+          if (!r.ok) throw new Error("Proxy HTTP " + r.status);
+          return r.json();
+        })
+        .catch(function () {
+          return fetch(directUrl, { method: "GET", cache: "no-store" })
+            .then(function (r) { return r.ok ? r.json() : { ok: false, error: "Cloud read failed" }; })
+            .catch(function () { return { ok: false, offline: true }; });
+        });
+    }
+    return fetch(directUrl, { method: "GET", cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : { ok: false, error: "Cloud read failed" }; })
+      .catch(function () { return { ok: false, offline: true }; });
+  }
+
+  function cloudPost(payload) {
+    var url = resolveActiveUrl();
+    if (!url || typeof fetch !== "function") return Promise.resolve({ ok: false, offline: true });
+    var bodyPayload = Object.assign({}, payload || {});
+
+    function directFetch() {
+      return fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(bodyPayload)
+      })
+        .then(function (r) { return r.ok ? r.json() : { ok: false, error: "Cloud request failed" }; })
+        .catch(function () { return { ok: false, error: "Could not reach central cloud database." }; });
+    }
+
+    if (canUseSameOriginProxy()) {
+      return fetch("/api/apps-script", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetUrl: url, payload: bodyPayload })
+      })
+        .then(function (r) {
+          if (r.status === 404 || r.status === 405) return directFetch();
+          return r.json();
+        })
+        .catch(function () { return directFetch(); });
+    }
+    return directFetch();
+  }
+
+  window.BFW_CLOUD = {
+    get: cloudGet,
+    post: cloudPost
+  };
 })();
