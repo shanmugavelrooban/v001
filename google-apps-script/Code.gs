@@ -155,14 +155,11 @@ function doPost(e) {
     var data = parseBody_(e);
     switch (data.action) {
       case 'contact':                return json_(handleContact_(data));
-      case 'recordContactClick':     return json_(handleRecordContactClick_(data));
       case 'setupStatus':            return json_(handleSetupStatus_());
       case 'setupAdmin':             return json_(handleSetupAdmin_(data));
-      case 'forgotPassword':         return json_(handleForgotPassword_(data));
-      case 'resetPassword':          return json_(handleResetPassword_(data));
-      case 'passwordChangedAlert':   requireAdmin_(data); return json_(handlePasswordChangedAlert_(data));
       case 'login':                  return json_(handleLogin_(data));
       case 'refresh':                return json_(handleRefresh_(data));
+      case 'logout':                 return json_(handleLogout_(data));
       case 'verify':                 requireAdmin_(data); return json_({ ok: true, adminName: PropertiesService.getScriptProperties().getProperty('ADMIN_NAME') || 'Admin', registeredEmail: getAdminEmail_() || '' });
       case 'adminSync':              requireAdmin_(data); return json_(handleAdminSync_());
       case 'saveSettings':           requireAdmin_(data); return json_(saveSettings_(data));
@@ -243,181 +240,6 @@ function handleContact_(data) {
   return { ok: true, id: id, message: 'Thank you, ' + c.name.split(' ')[0] + '! Your message has been sent.', mailWarning: mailWarning };
 }
 
-/** Records a Contact / WhatsApp button click from ANY device into Google Sheets so Admin sees it across all devices. */
-function handleRecordContactClick_(data) {
-  if (data.website) return { ok: true };
-  var reqId = cleanText_(data.clientReqId, 64);
-  if (reqId) {
-    var cache = CacheService.getScriptCache();
-    if (cache.get('clk_' + reqId)) return { ok: true, deduplicated: true };
-    cache.put('clk_' + reqId, '1', 300);
-  }
-  if (!rateLimit_('rl_click_global', 120, CONFIG.RATE_WINDOW_SECONDS)) {
-    return { ok: true, rateLimited: true };
-  }
-  var id = cleanText_(data.id, 64) || Utilities.getUuid();
-  var name = cleanText_(data.name, 80) || 'Website Visitor';
-  var email = cleanText_(data.email, 120) || '—';
-  var phone = cleanText_(data.phone, 24) || '—';
-  var product = cleanText_(data.product, 80) || 'Contact Button Click';
-  var message = cleanText_(data.message, 500) || ('Clicked Contact button on ' + (cleanText_(data.page, 40) || 'website'));
-  var page = cleanText_(data.page, 40) || 'website';
-  var now = new Date();
-
-  withLock_(function () {
-    var sheet = getSheet_(CONFIG.SUBMISSIONS_SHEET, SUBMISSION_HEADERS);
-    sheet.appendRow([id, now, safeCell_(name), safeCell_(email), safeCell_(phone), safeCell_(message), safeCell_(product), 'New', safeCell_(page)]);
-    bumpDataVersion_();
-  });
-  return { ok: true, id: id };
-}
-
-/**
- * Secure Admin Forgot Password Recovery (handleForgotPassword_)
- * - Rate-limited (max 3 requests per 15 min)
- * - NEVER accepts caller-supplied destination email (ALWAYS uses server-stored ADMIN_EMAIL)
- * - NEVER allows unauthenticated credential changes (changes require authenticated changePassword_)
- */
-function handleForgotPassword_(data) {
-  if (data.website) return { ok: true };
-
-  var reqId = cleanText_(data.clientReqId, 64);
-  if (reqId) {
-    var cache = CacheService.getScriptCache();
-    if (cache.get('req_' + reqId)) return { ok: true, deduplicated: true };
-    cache.put('req_' + reqId, '1', 600);
-  }
-
-  if (!rateLimit_('rl_forgot_pwd', 3, CONFIG.LOCKOUT_SECONDS)) {
-    audit_('FORGOT_PASSWORD_RATE_LIMITED', '');
-    throw clientError_('Too many password reset requests. Please try again in 15 minutes.', 'RATE_LIMIT');
-  }
-
-  var props = PropertiesService.getScriptProperties();
-  var now = new Date();
-  var adminName = props.getProperty('ADMIN_NAME') || 'Admin';
-  var recoveredPwd = decryptAdminSecret_(props.getProperty('ADMIN_RECOVERY_CT'));
-  var eventType = 'Admin Password Recovery';
-  var alertMsg = 'SECURITY ALERT: A Forgot Password recovery request was triggered on your Admin Sign-In page.';
-
-  audit_('PASSWORD_RECOVERY_REQUESTED', 'admin=' + adminName);
-
-  // SECURITY: Always send ONLY to server-stored ADMIN_EMAIL — never trust caller-supplied email!
-  var toEmail = getAdminEmail_();
-  var id = Utilities.getUuid();
-
-  if (toEmail && isValidEmail_(toEmail)) {
-    var tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
-    var stamp = Utilities.formatDate(now, tz, 'dd MMM yyyy, HH:mm:ss') + ' (' + tz + ')';
-    var subject = headerSafe_(CONFIG.BRAND_NAME + ' — Security Alert: ' + eventType);
-    var pwdRowHtml = recoveredPwd
-      ? '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Current Password</td><td style="padding:8px 12px"><code>' + escapeHtml_(recoveredPwd) + '</code></td></tr>'
-      : '';
-    var nextStepNote = '<p style="color:#4a373f;font-size:13px;line-height:1.5">Use your Admin Name and Current Password above to sign in to the Admin Panel. To change your Admin Name or Password, open <strong>Admin ID &amp; Password Change</strong> inside the Admin Panel and verify your old password.</p>';
-    var html = '<div style="font-family:Arial,sans-serif;color:#2a1d22;max-width:560px">' +
-      '<h2 style="color:#b5733b">' + escapeHtml_(eventType) + '</h2>' +
-      '<p style="background:#fff4e6;border-left:4px solid #d97706;padding:10px 12px;border-radius:6px;margin:0 0 14px">' + escapeHtml_(alertMsg) + '</p>' +
-      '<table style="border-collapse:collapse;background:#faf5ef;border-radius:8px;width:100%;margin-bottom:14px">' +
-      '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Admin Name</td><td style="padding:8px 12px"><strong>' + escapeHtml_(adminName) + '</strong></td></tr>' +
-      pwdRowHtml +
-      '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Time</td><td style="padding:8px 12px">' + escapeHtml_(stamp) + '</td></tr>' +
-      '</table>' +
-      nextStepNote +
-      '<p style="color:#666;font-size:12px">Reference ID: ' + escapeHtml_(id) + '</p></div>';
-    var text =
-      CONFIG.BRAND_NAME + ' — ' + eventType + '\n\n' +
-      alertMsg + '\n\n' +
-      'Admin Name:       ' + adminName + '\n' +
-      (recoveredPwd ? 'Current Password: ' + recoveredPwd + '\n' : '') +
-      'Time:             ' + stamp + '\n\n' +
-      'Sign in with these credentials and open Admin ID & Password Change inside the Admin Panel to update them.\n' +
-      'Reference ID:     ' + id + '\n';
-    MailApp.sendEmail({
-      to: toEmail,
-      subject: subject,
-      body: text,
-      htmlBody: html,
-      name: CONFIG.BRAND_NAME + ' Admin Security'
-    });
-  }
-
-  return { ok: true, id: id, message: 'Admin recovery email sent to registered admin email.' };
-}
-
-/** Completes password reset after verifying single-use hashed reset token + expiry. */
-function handleResetPassword_(data) {
-  var props = PropertiesService.getScriptProperties();
-  var rawToken = cleanText_(data.resetToken, 128);
-  var newPassword = String(data.newPassword || '');
-  var storedHash = props.getProperty('RESET_TOKEN_HASH');
-  var expiresAt = Number(props.getProperty('RESET_TOKEN_EXPIRES') || 0);
-  var used = props.getProperty('RESET_TOKEN_USED') === 'true';
-
-  if (!rawToken || !storedHash || used || Date.now() > expiresAt) {
-    audit_('PASSWORD_RESET_REJECTED', 'invalid_or_expired_token');
-    throw clientError_('Reset token is invalid or has expired. Please request a new one.', 'INVALID_TOKEN');
-  }
-  if (!safeEqual_(digestHex_(rawToken), storedHash)) {
-    audit_('PASSWORD_RESET_REJECTED', 'token_mismatch');
-    throw clientError_('Reset token is invalid or has expired.', 'INVALID_TOKEN');
-  }
-  validatePasswordStrength_(newPassword);
-
-  storePassword_(newPassword);
-  props.deleteProperty('RESET_TOKEN_HASH');
-  props.deleteProperty('RESET_TOKEN_EXPIRES');
-  props.setProperty('RESET_TOKEN_USED', 'true');
-  CacheService.getScriptCache().remove('login_fails');
-  logoutAll_();
-  syncAdminSheetRecord_({ failedLoginAttempts: 0, lockoutUntil: '', passwordUpdatedAt: new Date().toISOString() });
-  audit_('PASSWORD_RESET_COMPLETED', '');
-  sendPasswordChangedNotice_(getAdminEmail_());
-  return { ok: true, message: 'Password has been reset. Please log in with your new password.' };
-}
-
-/** Sends a password-changed security alert email mentioning Admin Name, Password, and Time. */
-function handlePasswordChangedAlert_(data) {
-  var toEmail = getAdminEmail_() || cleanText_(data.registeredEmail || data.email, 120);
-  if (toEmail && isValidEmail_(toEmail)) {
-    sendPasswordChangedNotice_(
-      toEmail,
-      cleanText_(data.eventType, 80),
-      cleanText_(data.adminName, 80),
-      cleanText_(data.currentPassword, 200)
-    );
-  }
-  audit_('PASSWORD_CHANGED_ALERT_SENT', '');
-  return { ok: true };
-}
-
-function sendPasswordChangedNotice_(toEmail, eventLabel, adminName, passwordText) {
-  if (!toEmail || !isValidEmail_(toEmail)) return;
-  var now = new Date();
-  var tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
-  var stamp = Utilities.formatDate(now, tz, 'dd MMM yyyy, HH:mm:ss') + ' (' + tz + ')';
-  var label = eventLabel || 'Admin Password Changed';
-  var name = adminName || PropertiesService.getScriptProperties().getProperty('ADMIN_NAME') || 'Admin';
-  var subject = headerSafe_(CONFIG.BRAND_NAME + ' — Security Alert: ' + label);
-  var pwdRow = passwordText
-    ? '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Password</td><td style="padding:8px 12px"><code>' + escapeHtml_(passwordText) + '</code></td></tr>'
-    : '';
-  var html = '<div style="font-family:Arial,sans-serif;color:#2a1d22;max-width:560px">' +
-    '<h2 style="color:#b5733b">Security Alert: ' + escapeHtml_(label) + '</h2>' +
-    '<table style="border-collapse:collapse;background:#faf5ef;border-radius:8px;width:100%;margin-bottom:12px">' +
-    '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Admin Name</td><td style="padding:8px 12px">' + escapeHtml_(name) + '</td></tr>' +
-    pwdRow +
-    '<tr><td style="padding:8px 12px;font-weight:600;color:#8a6d5a">Time</td><td style="padding:8px 12px">' + escapeHtml_(stamp) + '</td></tr>' +
-    '</table>' +
-    '<p style="color:#666;font-size:12px">All prior sessions have been invalidated.</p></div>';
-  var text =
-    CONFIG.BRAND_NAME + ' — Security Alert: ' + label + '\n\n' +
-    'Admin Name: ' + name + '\n' +
-    (passwordText ? 'Password:   ' + passwordText + '\n' : '') +
-    'Time:       ' + stamp + '\n\n' +
-    'All prior sessions have been invalidated.';
-  MailApp.sendEmail({ to: toEmail, subject: subject, body: text, htmlBody: html, name: CONFIG.BRAND_NAME + ' Security' });
-}
-
 function handleSetupStatus_() {
   var props = PropertiesService.getScriptProperties();
   var completed = props.getProperty('ADMIN_SETUP_COMPLETED') === 'true' || Boolean(props.getProperty('ADMIN_PASSWORD_HASH'));
@@ -460,7 +282,6 @@ function handleSetupAdmin_(data) {
     });
     bumpDataVersion_();
     audit_('ADMIN_SETUP_COMPLETED', adminName);
-    try { sendPasswordChangedNotice_(email, 'Initial Admin Account Setup', adminName, password); } catch (mailErr) { console.warn('Setup email skipped: ' + mailErr); }
     return { ok: true, adminName: adminName, registeredEmail: email, message: 'Initial admin setup completed. Please log in.' };
   });
 }
@@ -571,7 +392,10 @@ function handleLogin_(data) {
   var storedName = String(props.getProperty('ADMIN_NAME') || '').trim().toLowerCase();
   var storedEmail = String(getAdminEmail_() || '').trim().toLowerCase();
   var enteredId = cleanText_(data.adminName || data.adminId, 120).toLowerCase();
-  var idOk = !enteredId || !storedName || safeEqual_(enteredId, storedName) || (storedEmail && safeEqual_(enteredId, storedEmail));
+  // When ADMIN_NAME is set (via setupAdmin), caller MUST provide matching Admin Name or Registered Email
+  var idOk = !storedName
+    ? true
+    : (enteredId !== '' && (safeEqual_(enteredId, storedName) || (storedEmail !== '' && safeEqual_(enteredId, storedEmail))));
   var password = typeof data.password === 'string' ? data.password : '';
   if (!idOk || !password || password.length > 200 || !checkPassword_(password)) {
     var nextFails = fails + 1;
@@ -585,14 +409,15 @@ function handleLogin_(data) {
   cache.remove('login_fails');
   var now = Math.floor(Date.now() / 1000);
   var ver = getTokenVersion_();
+  var sid = Utilities.getUuid();
   syncAdminSheetRecord_({ failedLoginAttempts: 0, lockoutUntil: '', lastLoginAt: new Date().toISOString() });
   var token = signJwt_({
-    iss: CONFIG.JWT_ISSUER, aud: CONFIG.JWT_AUDIENCE, sub: 'admin', role: 'admin', use: 'access',
+    iss: CONFIG.JWT_ISSUER, aud: CONFIG.JWT_AUDIENCE, sub: 'admin', role: 'admin', use: 'access', sid: sid,
     iat: now, nbf: now, exp: now + CONFIG.TOKEN_TTL_SECONDS,
     jti: Utilities.getUuid(), ver: ver
   });
-  var refreshToken = issueRefreshToken_(now, ver);
-  audit_('LOGIN_OK', '');
+  var refreshToken = issueRefreshToken_(now, ver, sid);
+  audit_('LOGIN_OK', 'sid=' + sid);
   return {
     ok: true,
     token: token,
@@ -603,30 +428,50 @@ function handleLogin_(data) {
   };
 }
 
-/** Issues a signed rotating refresh token and persists ONLY its SHA-256 hash. */
-function issueRefreshToken_(nowSec, ver) {
+function readRefreshSessions_() {
+  var raw = PropertiesService.getScriptProperties().getProperty('REFRESH_TOKENS_JSON') || '[]';
+  var list = [];
+  try { list = JSON.parse(raw); } catch (e) { list = []; }
+  if (!Array.isArray(list)) list = [];
+  var now = Math.floor(Date.now() / 1000);
+  return list.filter(function (s) { return s && s.sid && s.hash && typeof s.exp === 'number' && s.exp > now; });
+}
+
+function writeRefreshSessions_(list) {
+  var trimmed = (Array.isArray(list) ? list : []).slice(-10); // max 10 active devices
+  PropertiesService.getScriptProperties().setProperty('REFRESH_TOKENS_JSON', JSON.stringify(trimmed));
+}
+
+/** Issues a signed rotating refresh token per device session (sid) and stores ONLY its SHA-256 hash. */
+function issueRefreshToken_(nowSec, ver, sid) {
+  var exp = nowSec + CONFIG.REFRESH_TOKEN_TTL_SECONDS;
   var rt = signJwt_({
-    iss: CONFIG.JWT_ISSUER, aud: CONFIG.JWT_AUDIENCE, sub: 'admin', role: 'admin', use: 'refresh',
-    iat: nowSec, nbf: nowSec, exp: nowSec + CONFIG.REFRESH_TOKEN_TTL_SECONDS,
+    iss: CONFIG.JWT_ISSUER, aud: CONFIG.JWT_AUDIENCE, sub: 'admin', role: 'admin', use: 'refresh', sid: sid,
+    iat: nowSec, nbf: nowSec, exp: exp,
     jti: Utilities.getUuid(), ver: ver
   });
-  PropertiesService.getScriptProperties().setProperty('REFRESH_TOKEN_HASH', digestHex_(rt));
+  var list = readRefreshSessions_().filter(function (s) { return s.sid !== sid; });
+  list.push({ sid: sid, hash: digestHex_(rt), exp: exp });
+  writeRefreshSessions_(list);
   return rt;
 }
 
-/** Rotates refresh token safely: detects token reuse and revokes all sessions on replay. */
+/** Rotates refresh token per device safely: supports multi-device login while detecting token replay/reuse. */
 function handleRefresh_(data) {
   return withLock_(function () {
     var rt = typeof (data && data.refreshToken) === 'string' ? data.refreshToken : '';
     var claims = verifyJwt_(rt, 'refresh');
-    if (!claims) {
+    if (!claims || !claims.sid) {
       audit_('REFRESH_REJECTED', 'invalid_or_expired');
       throw clientError_('Session expired. Please sign in again.', 'AUTH');
     }
-    var props = PropertiesService.getScriptProperties();
-    var storedHash = props.getProperty('REFRESH_TOKEN_HASH') || '';
-    if (!storedHash || !safeEqual_(digestHex_(rt), storedHash)) {
-      // Reuse / replay detected -> revoke all sessions immediately!
+    var list = readRefreshSessions_();
+    var entry = null;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].sid === claims.sid) { entry = list[i]; break; }
+    }
+    if (!entry || !safeEqual_(digestHex_(rt), entry.hash)) {
+      // Replay / reuse detected -> revoke all sessions immediately!
       logoutAll_();
       audit_('REFRESH_REUSE_DETECTED', 'revoked_all_sessions');
       throw clientError_('Refresh token reuse detected. Please sign in again.', 'AUTH');
@@ -634,18 +479,32 @@ function handleRefresh_(data) {
     var now = Math.floor(Date.now() / 1000);
     var ver = getTokenVersion_();
     var nextAccess = signJwt_({
-      iss: CONFIG.JWT_ISSUER, aud: CONFIG.JWT_AUDIENCE, sub: 'admin', role: 'admin', use: 'access',
+      iss: CONFIG.JWT_ISSUER, aud: CONFIG.JWT_AUDIENCE, sub: 'admin', role: 'admin', use: 'access', sid: claims.sid,
       iat: now, nbf: now, exp: now + CONFIG.TOKEN_TTL_SECONDS,
       jti: Utilities.getUuid(), ver: ver
     });
-    var nextRefresh = issueRefreshToken_(now, ver);
-    audit_('TOKEN_REFRESHED', '');
+    var nextRefresh = issueRefreshToken_(now, ver, claims.sid);
+    audit_('TOKEN_REFRESHED', 'sid=' + claims.sid);
     return {
       ok: true,
       token: nextAccess,
       refreshToken: nextRefresh,
       expiresAt: (now + CONFIG.TOKEN_TTL_SECONDS) * 1000
     };
+  });
+}
+
+/** Revokes only the calling device's refresh session on single-device logout. */
+function handleLogout_(data) {
+  return withLock_(function () {
+    var rt = typeof (data && data.refreshToken) === 'string' ? data.refreshToken : '';
+    var claims = verifyJwt_(rt, 'refresh');
+    if (claims && claims.sid) {
+      var list = readRefreshSessions_().filter(function (s) { return s.sid !== claims.sid; });
+      writeRefreshSessions_(list);
+      audit_('LOGOUT_DEVICE', 'sid=' + claims.sid);
+    }
+    return { ok: true };
   });
 }
 
@@ -719,53 +578,14 @@ function hashPassword_(password, salt) {
   }
   return h;
 }
-function encryptAdminSecret_(plain) {
-  try {
-    var secret = PropertiesService.getScriptProperties().getProperty('JWT_SECRET') || '';
-    if (!secret || !plain) return '';
-    var nonce = randomSecret_().slice(0, 24);
-    var pBytes = Utilities.newBlob(String(plain)).getBytes();
-    var out = [];
-    var block = 0;
-    while (out.length < pBytes.length) {
-      var mask = Utilities.computeHmacSha256Signature(nonce + ':' + block, secret);
-      for (var i = 0; i < mask.length && out.length < pBytes.length; i++) {
-        out.push(((pBytes[out.length] & 0xff) ^ (mask[i] & 0xff)) & 0xff);
-      }
-      block++;
-    }
-    return nonce + '.' + Utilities.base64EncodeWebSafe(out).replace(/=+$/, '');
-  } catch (e) { return ''; }
-}
-function decryptAdminSecret_(packed) {
-  try {
-    var secret = PropertiesService.getScriptProperties().getProperty('JWT_SECRET') || '';
-    if (!secret || !packed || String(packed).indexOf('.') === -1) return '';
-    var parts = String(packed).split('.');
-    var nonce = parts[0];
-    var b64 = parts[1];
-    var pad = b64.length % 4 ? '===='.slice(b64.length % 4) : '';
-    var cBytes = Utilities.base64DecodeWebSafe(b64 + pad);
-    var out = [];
-    var block = 0;
-    while (out.length < cBytes.length) {
-      var mask = Utilities.computeHmacSha256Signature(nonce + ':' + block, secret);
-      for (var i = 0; i < mask.length && out.length < cBytes.length; i++) {
-        out.push(((cBytes[out.length] & 0xff) ^ (mask[i] & 0xff)) & 0xff);
-      }
-      block++;
-    }
-    return Utilities.newBlob(out).getDataAsString();
-  } catch (e) { return ''; }
-}
 function storePassword_(plain) {
   var props = PropertiesService.getScriptProperties();
   var salt = randomSecret_();
   props.setProperties({
     ADMIN_PASSWORD_SALT: salt,
-    ADMIN_PASSWORD_HASH: hashPassword_(plain, salt),
-    ADMIN_RECOVERY_CT: encryptAdminSecret_(plain)
+    ADMIN_PASSWORD_HASH: hashPassword_(plain, salt)
   });
+  props.deleteProperty('ADMIN_RECOVERY_CT');
 }
 function checkPassword_(password) {
   var props = PropertiesService.getScriptProperties();
@@ -792,15 +612,14 @@ function changePassword_(data) {
     syncAdminSheetRecord_({ adminName: activeName, passwordUpdatedAt: new Date().toISOString() });
     bumpDataVersion_();
     audit_('PASSWORD_CHANGED', activeName);
-    var toEmail = getAdminEmail_();
-    try { sendPasswordChangedNotice_(toEmail, 'Admin Name & Password Changed', activeName, next); } catch (mailErr) { console.warn('Password changed email skipped: ' + mailErr); }
-    return { ok: true, adminName: activeName, registeredEmail: toEmail, message: 'Admin Name & Password updated and sent to your registered email. Please log in again.' };
+    return { ok: true, adminName: activeName, message: 'Admin Name & Password updated. Please log in again.' };
   });
 }
 function logoutAll_() {
   var props = PropertiesService.getScriptProperties();
   props.setProperty('TOKEN_VERSION', String(Number(props.getProperty('TOKEN_VERSION') || 1) + 1));
   props.deleteProperty('REFRESH_TOKEN_HASH');
+  props.deleteProperty('REFRESH_TOKENS_JSON');
   audit_('LOGOUT_ALL', '');
   return { ok: true };
 }

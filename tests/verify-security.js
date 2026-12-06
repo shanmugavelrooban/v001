@@ -265,15 +265,15 @@ test("7. Contact form works WITHOUT email (email optional) and bot honeypot trap
   assert.strictEqual(dupRes.ok, true);
   assert.strictEqual(dupRes.deduplicated, true, "Duplicate clientReqId retry must be deduplicated");
 
-  // Also test Forgot Password (action=forgotPassword) from admin.html — emails recovery info (no Sign-In reset box)
-  const beforeForgotMails = store.sentEmails.length;
-  const forgotBody = "action=forgotPassword&clientReqId=forgot_01&registeredEmail=studio%40example.com";
-  const forgotRes = JSON.parse(sandbox.doPost({ postData: { contents: forgotBody } }).getContent());
-  assert.strictEqual(forgotRes.ok, true, "Forgot Password auto-email operation must succeed");
-  assert.strictEqual(store.sentEmails.length, beforeForgotMails + 1, "Forgot Password must send recovery email to Admin Gmail");
-  const resetMailBody = store.sentEmails[store.sentEmails.length - 1].body;
-  assert.ok(resetMailBody.includes("Admin Name"), "Recovery email must include Admin Name");
-  assert.ok(!resetMailBody.includes("Reset Link"), "Recovery email must NOT include a Sign-In page reset link");
+  // Forgot Password & click-notification endpoints are completely removed (must return BAD_ACTION & send 0 emails)
+  const beforeRemovedMails = store.sentEmails.length;
+  const forgotRes = JSON.parse(sandbox.doPost({ postData: { contents: "action=forgotPassword&clientReqId=forgot_01&registeredEmail=studio%40example.com" } }).getContent());
+  assert.strictEqual(forgotRes.ok, false, "forgotPassword must be rejected after removal");
+  assert.strictEqual(forgotRes.code, "BAD_ACTION");
+  const clickRes = JSON.parse(sandbox.doPost({ postData: { contents: "action=recordContactClick&product=Aqua+Rose" } }).getContent());
+  assert.strictEqual(clickRes.ok, false, "recordContactClick must be rejected after removal");
+  assert.strictEqual(clickRes.code, "BAD_ACTION");
+  assert.strictEqual(store.sentEmails.length, beforeRemovedMails, "Removed actions must never send email");
 
   // Also test setupStatus GET endpoint reports setupCompleted=true once configured
   const setupStatusRes = JSON.parse(sandbox.doGet({ parameter: { action: "setupStatus" } }).getContent());
@@ -392,56 +392,55 @@ test("13. Central Cloud Global Sync: sync, adminSync, saveSettings & clearSubmis
   assert.strictEqual(afterClr.submissions.length, 0);
 });
 
-test("14. Rotating Refresh Token: rotation works, refresh token rejected as access token, reuse revokes all", () => {
-  const loginRes = post(sandbox, { action: "login", password: "SuperSecretPassword!2026" });
-  assert.strictEqual(loginRes.ok, true);
-  assert.ok(loginRes.token && loginRes.refreshToken, "login must issue both access token and refreshToken");
+test("14. Multi-Device Rotating Refresh Token: concurrent devices work, device logout isolates, reuse revokes all", () => {
+  // Laptop login & Mobile login concurrently
+  const laptop = post(sandbox, { action: "login", password: "SuperSecretPassword!2026" });
+  const mobile = post(sandbox, { action: "login", password: "SuperSecretPassword!2026" });
+  assert.strictEqual(laptop.ok, true);
+  assert.strictEqual(mobile.ok, true);
+  assert.ok(laptop.token && laptop.refreshToken && mobile.refreshToken);
 
   // Refresh token must NOT be accepted on protected admin endpoints
-  const misuse = post(sandbox, { action: "listSubmissions", token: loginRes.refreshToken });
+  const misuse = post(sandbox, { action: "listSubmissions", token: laptop.refreshToken });
   assert.strictEqual(misuse.ok, false);
   assert.strictEqual(misuse.code, "AUTH");
 
-  // Valid refresh rotates to new access + refresh token
-  const rot = post(sandbox, { action: "refresh", refreshToken: loginRes.refreshToken });
-  assert.strictEqual(rot.ok, true);
-  assert.ok(rot.token && rot.refreshToken && rot.refreshToken !== loginRes.refreshToken);
+  // Both Laptop AND Mobile can refresh independently without kicking each other out
+  const laptopRot = post(sandbox, { action: "refresh", refreshToken: laptop.refreshToken });
+  const mobileRot = post(sandbox, { action: "refresh", refreshToken: mobile.refreshToken });
+  assert.strictEqual(laptopRot.ok, true);
+  assert.strictEqual(mobileRot.ok, true);
+  assert.ok(laptopRot.refreshToken !== laptop.refreshToken);
 
-  // New access token works
-  const okAfterRot = post(sandbox, { action: "verify", token: rot.token });
-  assert.strictEqual(okAfterRot.ok, true);
+  // Single-device logout on Mobile revokes Mobile's refresh token but leaves Laptop active
+  const mobileOut = post(sandbox, { action: "logout", refreshToken: mobileRot.refreshToken });
+  assert.strictEqual(mobileOut.ok, true);
+  const laptopStillOk = post(sandbox, { action: "verify", token: laptopRot.token });
+  assert.strictEqual(laptopStillOk.ok, true, "Logging out Mobile must NOT break Laptop session");
 
-  // Replaying the OLD refresh token must fail AND revoke all active sessions
-  const replay = post(sandbox, { action: "refresh", refreshToken: loginRes.refreshToken });
+  // Replaying Laptop's OLD refresh token must fail AND revoke all active sessions
+  const replay = post(sandbox, { action: "refresh", refreshToken: laptop.refreshToken });
   assert.strictEqual(replay.ok, false);
   assert.strictEqual(replay.code, "AUTH");
-  const revokedAfterReplay = post(sandbox, { action: "verify", token: rot.token });
+  const revokedAfterReplay = post(sandbox, { action: "verify", token: laptopRot.token });
   assert.strictEqual(revokedAfterReplay.ok, false, "Reuse detection must revoke active sessions");
 });
 
-test("15. Security Hardening: no public PII leak on ?action=notifications & no forgotPassword takeover/hijack", () => {
+test("15. Security Hardening: no public PII leak, no forgotPassword/resetPassword/click endpoints", () => {
   // Public GET ?action=notifications must NOT leak submissions
   const pubNotif = JSON.parse(sandbox.doGet({ parameter: { action: "notifications" } }).getContent());
   assert.strictEqual(pubNotif.submissions, undefined, "Public GET must never expose customer submissions");
 
-  // Attacker trying syncCredentials=true & attacker email on forgotPassword must be ignored
+  // Removed endpoints must all return BAD_ACTION and send 0 emails
   const beforeMails = store.sentEmails.length;
-  post(sandbox, {
-    action: "forgotPassword",
-    clientReqId: "attack_01",
-    syncCredentials: "true",
-    adminName: "HackerAdmin",
-    registeredEmail: "attacker@evil.com",
-    updatedPassword: "HackedPassword#999"
+  ["forgotPassword", "resetPassword", "passwordChangedAlert", "recordContactClick"].forEach((act) => {
+    const r = post(sandbox, { action: act, registeredEmail: "attacker@evil.com", updatedPassword: "HackedPassword#999" });
+    assert.strictEqual(r.ok, false, act + " must be disabled");
+    assert.strictEqual(r.code, "BAD_ACTION");
   });
-  // Email must NEVER go to attacker@evil.com
-  const latestMail = store.sentEmails[store.sentEmails.length - 1];
-  assert.strictEqual(store.sentEmails.length, beforeMails + 1);
-  assert.strictEqual(latestMail.to, "studio@example.com", "Recovery email must ONLY go to server-stored ADMIN_EMAIL");
+  assert.strictEqual(store.sentEmails.length, beforeMails, "No emails may be sent by disabled actions");
 
-  // Attacker password must NOT work; original password must STILL work
-  const hackLogin = post(sandbox, { action: "login", password: "HackedPassword#999" });
-  assert.strictEqual(hackLogin.ok, false);
+  // Original password must STILL work
   const realLogin = post(sandbox, { action: "login", password: "SuperSecretPassword!2026" });
   assert.strictEqual(realLogin.ok, true);
 });

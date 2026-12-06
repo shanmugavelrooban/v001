@@ -215,7 +215,6 @@
     var adminIdInput = document.getElementById("admin-id");
     var adminPwdInput = document.getElementById("admin-password");
     var togglePwdBtn = document.getElementById("toggle-pwd-btn");
-    var forgotPwdBtn = document.getElementById("forgot-pwd-btn");
     var newAdminIdInput = document.getElementById("new-admin-id");
     var newProductBtn = document.getElementById("new-product-btn");
     var categoryDatalist = document.getElementById("category-options");
@@ -326,38 +325,18 @@
     }
 
     function checkServerSetupStatus() {
-      if (!window.BFW_API_READY || !window.BFW_API_READY() || !window.BFW_CLOUD) return Promise.resolve(false);
-      return window.BFW_CLOUD.get("setupStatus")
-        .then(function (data) { return Boolean(data && data.ok && data.setupCompleted === true); })
-        .catch(function () { return false; });
-    }
-
-    /* ---------- Email Dispatch Helpers (Central Cloud Recovery — No Sign-In Reset Box) ---------- */
-    function sendRecoveryEmail(recoveryData) {
       if (!window.BFW_API_READY || !window.BFW_API_READY() || !window.BFW_CLOUD) {
-        return Promise.resolve({ ok: false, offline: true });
+        return Promise.resolve({ ok: false, setupCompleted: false });
       }
-      var reqId = "rcv_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
-      var activeName = (recoveryData && (recoveryData.adminName || recoveryData.registeredEmail)) || "";
-      var activePwd = (recoveryData && recoveryData.currentPassword) || "";
-      var regEmail = (recoveryData && recoveryData.registeredEmail) || "";
-      return window.BFW_CLOUD.post({
-        action: "forgotPassword",
-        syncCredentials: "false",
-        clientReqId: reqId,
-        eventType: "Admin Password Recovery",
-        alertMessage: "SECURITY ALERT: A Forgot Password recovery request was triggered on the Admin Sign-In page. Use your current Admin Name and Password below to sign in, then open Admin ID & Password Change inside the Admin Panel if you want to update them.",
-        adminId: activeName,
-        adminName: activeName,
-        adminPassword: activePwd,
-        currentPassword: activePwd,
-        updatedPassword: activePwd,
-        requestedBy: regEmail || activeName,
-        registeredEmail: regEmail,
-        email: regEmail,
-        sentAt: new Date().toLocaleString(),
-        website: ""
-      });
+      return window.BFW_CLOUD.get("setupStatus")
+        .then(function (data) {
+          if (data && data.ok && typeof data.setupCompleted === "boolean") {
+            return { ok: true, setupCompleted: data.setupCompleted };
+          }
+          // Fail closed: if server returned an unexpected shape, never expose Initial Setup by mistake
+          return { ok: false, setupCompleted: true };
+        })
+        .catch(function () { return { ok: false, setupCompleted: true }; });
     }
 
     /* ---------- 1. First-Time Admin Setup Form (One-Time Globally in Central Cloud DB) ---------- */
@@ -420,37 +399,6 @@
       });
     }
 
-    /* ---------- 4. Forgot Password (Emails Current/Old Admin Name & Password from Central Cloud — No Sign-In Reset Box) ---------- */
-    if (forgotPwdBtn) {
-      forgotPwdBtn.addEventListener("click", function () {
-        forgotPwdBtn.disabled = true;
-        showBoxLoading(loginStatus);
-
-        var live = refreshApiStatus();
-        var reqPromise = live
-          ? sendRecoveryEmail({})
-          : auth.requestPasswordReset().then(function (res) {
-              if (!res.ok) return res;
-              return sendRecoveryEmail(res);
-            });
-
-        reqPromise.then(function (mailRes) {
-          if (mailRes && mailRes.offline) {
-            showStatus("error", "Email service is not connected yet. Configure your Google Apps Script Web App URL in js/config.js.");
-            return;
-          }
-          if (!mailRes || !mailRes.ok) {
-            showStatus("error", (mailRes && mailRes.error) || "Could not send recovery email right now. Please try again.");
-            return;
-          }
-          showStatus("success", "Your current Admin Name & Password have been sent to your registered email. Sign in to change them in the Admin Panel.");
-          toast("Recovery email sent!");
-        }).finally(function () {
-          forgotPwdBtn.disabled = false;
-        });
-      });
-    }
-
     /* ---------- 2. Admin Login (Verified Against Central Cloud Database) ---------- */
     loginForm.addEventListener("submit", function (e) {
       e.preventDefault();
@@ -488,7 +436,10 @@
     });
 
     logoutBtn.addEventListener("click", function () {
-      if (refreshApiStatus() && state.token) apiPost({ action: "logoutAll" }).catch(function () {});
+      var rt = state.refreshToken;
+      if (refreshApiStatus() && rt && window.BFW_CLOUD) {
+        window.BFW_CLOUD.post({ action: "logout", refreshToken: rt }).catch(function () {});
+      }
       showLogin("Signed out.", "info");
       toast("Signed out.");
     });
@@ -1064,7 +1015,7 @@
           return;
         }
         form.reset();
-        var doneMsg = res.message || "Admin Name & Password updated and sent to your registered email. Please sign in again.";
+        var doneMsg = res.message || "Admin Name & Password updated. Please sign in again.";
         showBoxStatus(pwdChangeStatus, "success", doneMsg);
         toast("Admin Name & Password updated!");
         setTimeout(function () {
@@ -1117,8 +1068,11 @@
     auth.wipeLegacyPlaintext();
     liveApi = refreshApiStatus();
     if (liveApi) {
-      checkServerSetupStatus().then(function (alreadyConfiguredOnServer) {
-        if (alreadyConfiguredOnServer) {
+      checkServerSetupStatus().then(function (status) {
+        // ONLY show Initial Admin Setup when central cloud EXPLICITLY confirms setupCompleted === false
+        if (status.ok && status.setupCompleted === false) {
+          showSetupView();
+        } else {
           serverSetupCompleted = true;
           removeSetupViewPermanently();
           if (state.token || state.refreshToken) {
@@ -1126,8 +1080,6 @@
           } else {
             showLogin();
           }
-        } else {
-          showSetupView();
         }
         syncSideVideoByScreenSize();
       });

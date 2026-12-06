@@ -228,7 +228,7 @@ async function test(name, fn) {
     assert.strictEqual(await auth.getCurrentSession(), null);
     const html = fs.readFileSync(path.join(__dirname, "..", "admin.html"), "utf8");
     assert.ok(html.includes('id="setup-view"'), "Initial Setup view missing");
-    assert.ok(html.includes('id="forgot-pwd-btn"'), "Forgot Password on Login page missing");
+    assert.strictEqual(html.includes('id="forgot-pwd-btn"'), false, "Forgot Password button must NOT appear on Sign-In page");
     assert.strictEqual(html.includes('id="forgot-reset-box"'), false, "Reset Name/Password form must NOT appear on Sign-In page");
     assert.strictEqual(html.includes('id="tab-forgot-pwd-btn"'), false, "Forgot Password must NOT appear in Dashboard Settings");
     assert.ok(html.includes('id="current-password"'), "Current/Old password field missing in Settings");
