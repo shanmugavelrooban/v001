@@ -9,7 +9,7 @@ const https = require("https");
 
 const DEFAULT_APPS_SCRIPT_URL =
   process.env.APPS_SCRIPT_WEB_APP_URL ||
-  "https://script.google.com/macros/s/AKfycbw27wj_rQuP4n4WSeb48MjzVCpoZKsYuN56ACGDUdNdijJXACbdq_N3pMMclNq_lIrv/exec";
+  "https://script.google.com/macros/s/AKfycbzOJnZV4DeeIOc_6gTRMXiVwgywmxZD_EHKvlSSi36C8yjfo7PYofl0pwPkdRARwp7x/exec";
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB for product payloads / imports
 
